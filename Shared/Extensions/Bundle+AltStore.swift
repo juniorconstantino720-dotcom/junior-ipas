@@ -15,8 +15,8 @@ private nonisolated(unsafe) var appGroupsCache: [URL: (modDate: Date?, groups: [
 // @livecontainer
 private extension Bundle {
     @objc dynamic static let activeBundle: Bundle = Bundle.main
-    @objc dynamic static let storeAppBundleIdentifier = "com.junioripas.JuniorIPAS"
-    @objc dynamic static let appbundleIdentifier = "com.junioripas.JuniorIPAS"
+    @objc dynamic static let storeAppBundleIdentifier = "com.junioripas.app"
+    @objc dynamic static let appbundleIdentifier = "com.junioripas.app"
 }
 
 public extension Bundle

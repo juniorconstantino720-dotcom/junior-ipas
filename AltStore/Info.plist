@@ -81,8 +81,8 @@
 	</array>
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
-		<string>sidestore-com.junioripas.JuniorIPAS</string>
-		<string>junioripas-com.junioripas.JuniorIPAS</string>
+		<string>sidestore-com.junioripas.app</string>
+		<string>junioripas-com.junioripas.app</string>
 		<string>localdevvpn</string>
 	</array>
 	<key>LSRequiresIPhoneOS</key>
@@ -175,7 +175,7 @@
 	</array>
 	<key>OSLogPreferences</key>
 	<dict>
-		<key>com.junioripas.JuniorIPAS</key>
+		<key>com.junioripas.app</key>
 		<dict>
 			<key>AltJIT</key>
 			<dict>

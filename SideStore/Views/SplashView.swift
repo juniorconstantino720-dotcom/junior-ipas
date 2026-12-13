@@ -24,7 +24,7 @@ struct SplashView: View {
     var body: some View {
         ZStack {
             #if !os(tvOS)
-                Color(.systemBackground)
+                LinearGradient(colors: [Color(red: 0.02, green: 0.10, blue: 0.16), Color(red: 0.0, green: 0.45, blue: 0.48)], startPoint: .topLeading, endPoint: .bottomTrailing)
                     .ignoresSafeArea()
             #else
                 Color.black
@@ -49,9 +49,9 @@ struct SplashView: View {
                         isBreathing = true
                     }
 
-                Text(Bundle.main.infoDictionary?["CFBundleDisplayName"] as? String ?? "SideStore")
+                Text(Bundle.main.infoDictionary?["CFBundleDisplayName"] as? String ?? "Junior IPAS")
                     .font(.system(size: 24, weight: .bold))
-                    .foregroundColor(.primary)
+                    .foregroundColor(.white)
 
                 Spacer()
 
@@ -64,5 +64,6 @@ struct SplashView: View {
             }
             .padding(.bottom, 48)
         }
+        .preferredColorScheme(.dark)
     }
 }
