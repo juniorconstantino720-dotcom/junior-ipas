@@ -139,7 +139,60 @@ def clean_spm_cache():
 # BUILD
 # ----------------------------------------------------------
 
+
+def generate_junior_icon():
+    """Junior IPAS app icon, generated at build time (no binary assets in repo)."""
+    import struct, zlib
+    # 7x9 bitmap for letter J
+    glyph = [
+        "1111111",
+        "1111111",
+        "0000110",
+        "0000110",
+        "0000110",
+        "0000110",
+        "1100110",
+        "1111110",
+        "0111100",
+    ]
+    def png(size):
+        rows = []
+        scale = size / 1024.0
+        gw, gh = 7, 9
+        cell = 640.0 / gw
+        x0 = (1024 - cell * gw) / 2
+        y0 = (1024 - cell * gh) / 2
+        for y in range(size):
+            row = bytearray(b"\x00")
+            v = y / max(size - 1, 1)
+            for x in range(size):
+                u = x / max(size - 1, 1)
+                # teal -> deep blue diagonal gradient
+                r = int(0 + 10 * u)
+                g = int(190 - 120 * v)
+                b = int(200 - 40 * v + 40 * u)
+                px, py = x / scale, y / scale
+                gx = int((px - x0) // cell)
+                gy = int((py - y0) // cell)
+                if 0 <= gx < gw and 0 <= gy < gh and glyph[gy][gx] == "1":
+                    r, g, b = 255, 255, 255
+                row += bytes((r, g, b))
+            rows.append(bytes(row))
+        raw = b"".join(rows)
+        def chunk(tag, data):
+            c = struct.pack(">I", len(data)) + tag + data
+            return c + struct.pack(">I", zlib.crc32(tag + data) & 0xffffffff)
+        ihdr = struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0)
+        return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr)
+                + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b""))
+    icon_dir = ROOT / "AltStore/Resources/Icons.xcassets/AppIcon.appiconset"
+    for f in icon_dir.glob("*.png"):
+        size = int(f.stem)
+        f.write_bytes(png(size))
+    print("Junior IPAS icon generated")
+
 def build():
+    generate_junior_icon()
     run("mkdir -p build/logs")
     run(
         "set -o pipefail && "
@@ -246,7 +299,7 @@ def retrieve_release_notes(tag):
 # DEPLOY SOURCE.JSON
 # ----------------------------------------------------------
 def generate_metadata(release_tag, short_commit, marketing_version, channel, bundle_id, ipa_name, last_successful_commit=None):
-    ipa_path = ROOT / ipa_name
+    ipa_path = ROOT / ("JuniorIPAS.ipa" if ipa_name == "SideStore.ipa" else ipa_name)
     metadata = 'source-metadata.json'
 
     if not ipa_path.exists():
@@ -443,7 +496,7 @@ def upload_release(release_name, release_tag, commit_sha, repo, upstream_tag_rec
 
     run(
         f'gh release upload "{release_tag}" '
-        f'SideStore.ipa SideStore.dSYMs.zip build-logs.zip '
+        f'JuniorIPAS.ipa SideStore.dSYMs.zip build-logs.zip '
         f'--clobber'
     )
 

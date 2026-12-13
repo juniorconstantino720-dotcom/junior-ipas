@@ -177,7 +177,7 @@ COMMON_BUILD_SETTINGS = \
 	AD_HOC_CODE_SIGNING_ALLOWED=YES \
 	CODE_SIGNING_ALLOWED=NO \
 	DEVELOPMENT_TEAM=XYZ0123456 \
-	ORG_IDENTIFIER=com.SideStore
+	ORG_IDENTIFIER=com.junioripas
 
 # Append MARKETING_VERSION if it’s not empty (coz otherwise the blank entry becomes override)
 ifneq ($(strip $(MARKETING_VERSION)),)
@@ -270,10 +270,10 @@ fakesign: fakesign-apps fakesign-sidebackup
 ipa:
 	@echo ''
 	@echo "fake-signing sidestore"
-	mkdir -p Payload/SideStore.app
-	cp -R SideStore.xcarchive/Products/Applications/SideStore.app/ Payload/SideStore.app/
-	rm -f     SideStore.ipa
-	zip -r SideStore.ipa Payload
+	mkdir -p Payload/JuniorIPAS.app
+	cp -R SideStore.xcarchive/Products/Applications/SideStore.app/ Payload/JuniorIPAS.app/
+	rm -f     JuniorIPAS.ipa
+	zip -r JuniorIPAS.ipa Payload
 	rm -rf Payload*/
 
 # Global Variables
