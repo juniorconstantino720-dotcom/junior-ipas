@@ -189,6 +189,12 @@ def generate_junior_icon():
     for f in icon_dir.glob("*.png"):
         size = int(f.stem)
         f.write_bytes(png(size))
+    # Classic preview in Change App Icon screen: same Junior logo
+    classic = ROOT / "AltStore/Resources/Icons.xcassets/Classic/App.imageset/App.png"
+    classic.write_bytes(png(512))
+    # No Modern alternate icons in Junior IPAS
+    import shutil
+    shutil.rmtree(ROOT / "AltStore/Resources/Icons.xcassets/Modern", ignore_errors=True)
     print("Junior IPAS icon generated")
 
 def build():

@@ -18,7 +18,7 @@ extension UIApplication
 
 private final class AltIcon: Decodable
 {
-    static let defaultName: String = "Original"
+    static let defaultName: String = "Junior IPAS"
     
     var name: String
     var imageName: String
@@ -45,17 +45,11 @@ extension AltAppIconsViewController
     private enum Section: String, CaseIterable, Decodable, CodingKeyRepresentable
     {
         case classic
-        case modern
-//        case gradient
-//        case recessed
         
         var localizedName: String {
             switch self
             {
-            case .classic: return NSLocalizedString("Classic", comment: "")
-            case .modern: return NSLocalizedString("Modern", comment: "")
-//            case .gradient: return NSLocalizedString("Gradient", comment: "")
-//            case .recessed: return NSLocalizedString("Recessed", comment: "")
+            case .classic: return NSLocalizedString("Clássico", comment: "")
             }
         }
     }
@@ -75,7 +69,7 @@ class AltAppIconsViewController: UICollectionViewController
     {
         super.viewDidLoad()
         
-        self.title = NSLocalizedString("Change App Icon", comment: "")
+        self.title = NSLocalizedString("Trocar ícone do app", comment: "")
         
         let collectionViewLayout = self.makeLayout()
         self.collectionView.collectionViewLayout = collectionViewLayout
@@ -223,7 +217,7 @@ extension AltAppIconsViewController
                     self.currentAlternateIconName = UIApplication.shared.alternateIconName
                     self.collectionView.reloadData()
                     
-                    let alertController = UIAlertController(title: NSLocalizedString("Unable to Change App Icon", comment: ""),
+                    let alertController = UIAlertController(title: NSLocalizedString("Não foi possível trocar o ícone", comment: ""),
                                                             message: error.localizedDescription,
                                                             preferredStyle: .alert)
                     alertController.addAction(.ok)

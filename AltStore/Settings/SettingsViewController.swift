@@ -32,7 +32,6 @@ extension SettingsViewController
         case instructions
         case techyThings
         case credits
-        case betaTesting
         case advancedSettings
         case diagnostics    // diagnostics section, will be enabled on release builds only on swipe down with 3 fingers 3 times
         // case macDirtyCow
@@ -60,8 +59,6 @@ extension SettingsViewController
     private enum CreditsRow: Int, CaseIterable
     {
         case developer
-        case operations
-        case designer
         case softwareLicenses
     }
     
@@ -102,11 +99,6 @@ extension SettingsViewController
         }
     }
 
-    private enum BetaTestingRow: Int, CaseIterable {
-        case betaUpdates
-        case betaTrack
-    }
-
     private enum DiagnosticsRow: Int, CaseIterable
     {
         case developerOptions            // row 0 - Developer Options
@@ -122,9 +114,6 @@ final class SettingsViewController: UITableViewController
     
     private var prototypeHeaderFooterView: SettingsHeaderFooterView!
     
-    // Add outlet
-    @IBOutlet private var betaTrackLabel: UILabel!
-    @IBOutlet private var betaTrackPopupButton: UIButton!
 
     private var debugGestureCounter = 0
     private weak var debugGestureTimer: Timer?
@@ -136,7 +125,6 @@ final class SettingsViewController: UITableViewController
     @IBOutlet private var backgroundRefreshSwitch: UISwitch!
     @IBOutlet private var noIdleTimeoutSwitch: UISwitch!
     @IBOutlet private var disableAppLimitSwitch: UISwitch!
-    @IBOutlet private var betaUpdatesSwitch: UISwitch!
     @IBOutlet private var verboseOperationsLoggingSwitch: UISwitch!
     @IBOutlet private var altSignVerboseLoggingSwitch: UISwitch!
     @IBOutlet private var minimuxerVerboseLoggingSwitch: UISwitch!
@@ -172,53 +160,6 @@ final class SettingsViewController: UITableViewController
     }
     
     
-    private func handleReleaseChannelSelection(_ channel: String) {
-        // Update your model/preferences
-        UserDefaults.standard.betaUdpatesTrack = channel
-        updateReleaseChannelButtonTitle()
-    }
-    
-    private func updateReleaseChannelButtonTitle() {
-        let channel = UserDefaults.standard.betaUdpatesTrack ?? UserDefaults.defaultBetaUpdatesTrack
-        betaTrackPopupButton.setTitle(channel, for: .normal)
-    }
-    
-    private func configureReleaseChannelButton() {
-        let currentTrack = UserDefaults.standard.betaUdpatesTrack
-        
-        // get all tracks as string available except .stable and .unknown
-        var trackOptions: [String] = ReleaseTrackType.betaTracks.map {$0.rawValue}
-
-        if let currentTrack{
-            // prepend currently selected beta track from the user defaults
-            trackOptions = [currentTrack] + trackOptions.filter { $0 != currentTrack }
-        }
-    
-        // Create menu items with proper styling
-        let items = trackOptions.map{ channel in
-            UIAction(title: channel, handler: { [weak self] _ in
-                self?.handleReleaseChannelSelection(channel)
-            })
-        }
-        
-        // Create menu with proper styling
-        let menu = UIMenu(title: "",
-                         options: [.singleSelection, .displayInline], // Add displayInline
-                         children: items
-        )
-        #if !os(tvOS)
-        betaTrackPopupButton.menu = menu
-        #else
-        if #available(tvOS 17.0, *) {
-            betaTrackPopupButton.menu = menu
-        }
-        #endif
-
-        // Set initial state
-        updateReleaseChannelButtonTitle()
-    }
-
-
     override func viewDidLoad()
     {
         super.viewDidLoad()
@@ -280,7 +221,6 @@ final class SettingsViewController: UITableViewController
             button.imageView?.contentMode = .scaleAspectFit
         }
         
-        configureReleaseChannelButton()
     }
     
     override func viewWillAppear(_ animated: Bool)
@@ -430,10 +370,6 @@ private extension SettingsViewController
         self.noIdleTimeoutSwitch.isOn = UserDefaults.standard.isIdleTimeoutDisableEnabled
         self.disableAppLimitSwitch.isOn = UserDefaults.standard.isAppLimitDisabled
 
-        // BetaTestingRow
-        self.betaUpdatesSwitch.isOn = UserDefaults.standard.isBetaUpdatesEnabled
-        self.betaTrackPopupButton.isEnabled = UserDefaults.standard.isBetaUpdatesEnabled
-
         // DiagnosticsRow
         // DiagnosticsRow (managed via DeveloperOptionsView)
         self.disableResponseCachingSwitch?.isOn = UserDefaults.standard.responseCachingDisabled
@@ -564,24 +500,6 @@ private extension SettingsViewController
         case .advancedSettings:
             settingsHeaderFooterView.primaryLabel.text = NSLocalizedString("ADVANCED SETTINGS", comment: "")
 
-        case .betaTesting:
-            if isHeader
-            {
-                settingsHeaderFooterView.primaryLabel.text = NSLocalizedString("BETA TESTING", comment: "")
-            }
-            else
-            {
-                settingsHeaderFooterView.secondaryLabel.text = NSLocalizedString(
-                    """
-                    Opt in for beta testing to receive regular updates and early previews of upcoming releases.\n
-                    Please note that these builds are experimental and may be unstable or break unexpectedly.
-                    """,
-                    comment: ""
-                )
-            }
-            
-
-            
         case .diagnostics:
             settingsHeaderFooterView.primaryLabel.text = NSLocalizedString("DIAGNOSTICS", comment: "")
             
@@ -752,13 +670,6 @@ private extension SettingsViewController
         }
     }
 
-    
-    @IBAction func toggleEnableBetaUpdates(_ sender: UISwitch) {
-        betaTrackLabel.isEnabled = sender.isOn
-        betaTrackPopupButton.isEnabled = sender.isOn
-        // update it in database
-        UserDefaults.standard.isBetaUpdatesEnabled = sender.isOn
-    }
     
     @IBAction func toggleIsBackgroundRefreshEnabled(_ sender: UISwitch)
     {
@@ -1065,7 +976,7 @@ extension SettingsViewController
         case _ where isSectionHidden(section): return nil
         case .signIn where self.activeTeam != nil: return nil
         case .account where self.activeTeam == nil: return nil
-        case .signIn, .account, .patreon, .display, .appRefresh, .techyThings, .credits, .advancedSettings, .betaTesting, .diagnostics /* ,.macDirtyCow */:
+        case .signIn, .account, .patreon, .display, .appRefresh, .techyThings, .credits, .advancedSettings, .diagnostics /* ,.macDirtyCow */:
             let headerView = tableView.dequeueReusableHeaderFooterView(withIdentifier: "HeaderFooterView") as! SettingsHeaderFooterView
             self.prepare(headerView, for: section, isHeader: true)
             return headerView
@@ -1082,7 +993,7 @@ extension SettingsViewController
         case _ where isSectionHidden(section): return nil
         case .signIn where self.activeTeam != nil: return nil
         // case .signIn, .patreon, .display, .appRefresh, .techyThings, .macDirtyCow:
-        case .signIn, .patreon, .display, .appRefresh, .techyThings, .betaTesting:
+        case .signIn, .patreon, .display, .appRefresh, .techyThings:
             let footerView = tableView.dequeueReusableHeaderFooterView(withIdentifier: "HeaderFooterView") as! SettingsHeaderFooterView
             self.prepare(footerView, for: section, isHeader: false)
             return footerView
@@ -1099,7 +1010,7 @@ extension SettingsViewController
         case _ where isSectionHidden(section): return 1.0
         case .signIn where self.activeTeam != nil: return 1.0
         case .account where self.activeTeam == nil: return 1.0
-        case .signIn, .account, .patreon, .display, .appRefresh, .techyThings, .credits, .advancedSettings, .betaTesting, .diagnostics:
+        case .signIn, .account, .patreon, .display, .appRefresh, .techyThings, .credits, .advancedSettings, .diagnostics:
             let height = self.preferredHeight(for: self.prototypeHeaderFooterView, in: section, isHeader: true)
             return height
             
@@ -1116,7 +1027,7 @@ extension SettingsViewController
         case .signIn where self.activeTeam != nil: return 1.0
         case .account where self.activeTeam == nil: return 1.0            
         // case .signIn, .patreon, .display, .appRefresh, .techyThings, .macDirtyCow:
-        case .signIn, .patreon, .display, .appRefresh, .techyThings, .betaTesting:
+        case .signIn, .patreon, .display, .appRefresh, .techyThings:
             let height = self.preferredHeight(for: self.prototypeHeaderFooterView, in: section, isHeader: false)
             return height
             
@@ -1202,9 +1113,7 @@ extension SettingsViewController
             let row = CreditsRow.allCases[indexPath.row]
             switch row
             {
-            case .developer: self.openTwitter(username: "sidestoreio")
-            case .operations: self.openTwitter(username: "sidestoreio")
-            case .designer: self.openTwitter(username: "lit_ritt")
+            case .developer: break
             case .softwareLicenses: break
             }
             
@@ -1373,7 +1282,7 @@ extension SettingsViewController
             
             
         // case .account, .patreon, .display, .instructions, .macDirtyCow: break
-        case .patreon, .display, .instructions, .betaTesting: break
+        case .patreon, .display, .instructions: break
         }
         
         
