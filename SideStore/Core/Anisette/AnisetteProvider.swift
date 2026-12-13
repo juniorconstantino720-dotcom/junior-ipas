@@ -13,7 +13,17 @@ enum AnisetteProvider {
     static func fetch(handler: AnisetteServerHandler? = nil) async throws -> ALTAnisetteData {
         if UserDefaults.standard.useOnDeviceAnisette {
             debugLog("[AnisetteProvider] Fetching anisette via On-Device Anisette (ODA)...")
-            return try await OnDeviceAnisetteManager.shared.fetchAnisetteData()
+            do {
+                return try await OnDeviceAnisetteManager.shared.fetchAnisetteData()
+            } catch {
+                // ADI -45063 (pending session) etc: fall back to remote servers with rotation.
+                debugLog("[AnisetteProvider] On-device Anisette failed (\(error)); falling back to remote Anisette servers.")
+                UserDefaults.standard.useOnDeviceAnisette = false
+                if UserDefaults.standard.menuAnisetteURL.isEmpty {
+                    UserDefaults.standard.menuAnisetteURL = "https://new.ani.sidestore.io"
+                }
+                return try await fetchRemote(handler: handler)
+            }
         } else {
             debugLog("[AnisetteProvider] Fetching anisette via remote server...")
             return try await fetchRemote(handler: handler)

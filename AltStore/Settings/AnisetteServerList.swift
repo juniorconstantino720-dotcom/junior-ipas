@@ -273,7 +273,7 @@ struct AnisetteServersView: View {
                             ProgressView()
                                 .scaleEffect(1.2)
 
-                            Text("Fetching Anisette Servers...")
+                            Text("Buscando servidores Anisette...")
                                 .font(.headline)
                                 .foregroundColor(.primary)
 
@@ -297,7 +297,7 @@ struct AnisetteServersView: View {
                                 .font(.headline)
                                 .foregroundColor(.primary)
 
-                            Text(viewModel.errorMessage ?? "No servers available.")
+                            Text(viewModel.errorMessage ?? "Nenhum servidor disponível.")
                                 .font(.caption)
                                 .foregroundColor(.secondary)
                                 .multilineTextAlignment(.center)
@@ -398,7 +398,7 @@ struct AnisetteServersView: View {
                 }
             } footer: {
                 if !viewModel.items.isEmpty && viewModel.errorMessage == nil {
-                    Text("Drag to reorder server priority. Swipe left on a server to hide or unhide it.")
+                    Text("Arraste para mudar a prioridade. Deslize para ocultar/mostrar.")
                 }
             }
 
@@ -552,7 +552,7 @@ struct AnisetteServersView: View {
                     } header: {
                         Text("Customization")
                     } footer: {
-                        Text("Control if SideStore automatically rotates/retries servers upon failure.")
+                        Text("O Junior IPAS troca de servidor automaticamente se um falhar.")
                     }
 
                     // Bottom spacing section
