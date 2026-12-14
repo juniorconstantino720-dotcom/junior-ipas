@@ -19,6 +19,15 @@ workflows:
       - name: Submodules
         script: |
           git submodule update --init --recursive
+      - name: Stamp build version
+        script: |
+          # buildVersion cresce a cada build do Codemagic (0713, 0714, ...)
+          # para a atualizacao aparecer no My Apps; sem BUILD_NUMBER mantem 0700.
+          if [ -n "$BUILD_NUMBER" ]; then
+            BV=$(printf "%04d" $((700 + BUILD_NUMBER)))
+            sed -i '' "s/^CURRENT_PROJECT_VERSION = .*/CURRENT_PROJECT_VERSION = $BV/" Build.xcconfig
+          fi
+          grep -E "MARKETING_VERSION|CURRENT_PROJECT_VERSION" Build.xcconfig
       - name: Install ldid and xcbeautify
         script: |
           brew install ldid xcbeautify
@@ -26,6 +35,15 @@ workflows:
         script: |
           python3 scripts/ci/workflow.py build
           ls -lh JuniorIPAS.ipa
+      - name: Publish IPA to GitHub release alpha + sources
+        script: |
+          # Requer variavel segura GH_TOKEN no Codemagic (Contents read/write
+          # em junior-ipas e nexus-strike). Sem ela, avisa e mantem o artefato.
+          if [ -z "$GH_TOKEN" ] && [ -z "$GITHUB_TOKEN" ]; then
+            echo "AVISO: GH_TOKEN nao configurado no Codemagic - publicacao automatica pulada"
+          else
+            python3 scripts/ci/publish_alpha.py
+          fi
     artifacts:
       - JuniorIPAS.ipa
       - SideStore.dSYMs.zip
