@@ -70,8 +70,7 @@ extension SettingsViewController
     }
     private enum AdvancedSettingsRow: Int, CaseIterable
     {
-        case checkUpdate            // row 0 - Verificar atualizacao Junior IPAS
-        case installUpdate          // row 1 - Instalar atualizacao Junior IPAS
+        case checkUpdate            // row 0 - Verificar atualizacao Junior IPAS (botao unico)
         case sendFeedback           // row 2 - Send Feedback
         case refreshAttempts        // row 1 - View Refresh Attempts
         case refreshSideJITServer   // row 2 - SideJITServer
@@ -86,7 +85,7 @@ extension SettingsViewController
         case userCustomizations     // row 11 - User Customizations
 
         static var allCases: [AdvancedSettingsRow] {
-            var rows: [AdvancedSettingsRow] = [.checkUpdate, .installUpdate, .sendFeedback, .refreshAttempts, .refreshSideJITServer, .pairingFileManagement, .anisetteServers]
+            var rows: [AdvancedSettingsRow] = [.checkUpdate, .sendFeedback, .refreshAttempts, .refreshSideJITServer, .pairingFileManagement, .anisetteServers]
             rows.append(contentsOf: [
                 .connectionConfig,
                 .networkDiscovery,
@@ -519,34 +518,67 @@ private extension SettingsViewController
 
     func checkJuniorIPASUpdate()
     {
+        // Botao unico: carrega, compara e so oferece instalar se houver versao nova.
+        let loading = UIAlertController(title: NSLocalizedString("Verificando atualização…", comment: ""), message: "\n\n", preferredStyle: .alert)
+        let spinner = UIActivityIndicatorView(style: .medium)
+        spinner.translatesAutoresizingMaskIntoConstraints = false
+        spinner.startAnimating()
+        loading.view.addSubview(spinner)
+        NSLayoutConstraint.activate([
+            spinner.centerXAnchor.constraint(equalTo: loading.view.centerXAnchor),
+            spinner.bottomAnchor.constraint(equalTo: loading.view.bottomAnchor, constant: -20)
+        ])
+        self.present(loading, animated: true)
+
         let apiURL = URL(string: "https://api.github.com/repos/juniorconstantino720-dotcom/junior-ipas/releases/tags/alpha")!
         var request = URLRequest(url: apiURL)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         URLSession.shared.dataTask(with: request) { [weak self] data, _, error in
             DispatchQueue.main.async {
                 guard let self = self else { return }
-                var message = NSLocalizedString("Não foi possível verificar agora. Tente novamente.", comment: "")
-                if error == nil, let data = data,
-                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-                {
-                    let name = json["name"] as? String ?? "alpha"
-                    let published = json["published_at"] as? String ?? ""
+                loading.dismiss(animated: true) {
                     let current = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
-                    message = "Versão atual: \(current)\nÚltima release: \(name)\nPublicada: \(published)\n\nToque em Instalar atualização para atualizar."
+                    var title = NSLocalizedString("Atualização do Junior IPAS", comment: "")
+                    var message = NSLocalizedString("Não foi possível verificar agora. Tente novamente.", comment: "")
+                    var hasUpdate = false
+                    if error == nil, let data = data,
+                       let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                       let assets = json["assets"] as? [[String: Any]],
+                       let ipa = assets.first(where: { ($0["name"] as? String) == "JuniorIPAS.ipa" }),
+                       let updated = ipa["updated_at"] as? String
+                    {
+                        let formatter = ISO8601DateFormatter()
+                        let assetDate = formatter.date(from: updated)
+                        let bundleDate = (try? FileManager.default.attributesOfItem(atPath: Bundle.main.bundlePath)[.modificationDate] as? Date) ?? nil
+                        // IPA publicado depois da instalacao atual = versao nova.
+                        hasUpdate = assetDate != nil && bundleDate != nil && assetDate! > bundleDate!.addingTimeInterval(60)
+                        if hasUpdate {
+                            title = NSLocalizedString("Nova versão disponível", comment: "")
+                            message = "Versão atual: \(current)\nNova versão publicada: \(updated)\n\nToque em Instalar para baixar e instalar pelo próprio Junior IPAS."
+                        } else {
+                            message = "Você já está atualizado.\nVersão \(current)"
+                        }
+                    }
+                    let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
+                    if hasUpdate {
+                        alert.addAction(UIAlertAction(title: NSLocalizedString("Instalar", comment: ""), style: .default) { _ in self.installJuniorIPASUpdate() })
+                        alert.addAction(UIAlertAction(title: NSLocalizedString("Depois", comment: ""), style: .cancel, handler: nil))
+                    } else {
+                        alert.addAction(.ok)
+                    }
+                    self.present(alert, animated: true)
                 }
-                let alert = UIAlertController(title: NSLocalizedString("Atualização do Junior IPAS", comment: ""), message: message, preferredStyle: .alert)
-                alert.addAction(UIAlertAction(title: NSLocalizedString("Instalar", comment: ""), style: .default) { _ in self.installJuniorIPASUpdate() })
-                alert.addAction(.ok)
-                self.present(alert, animated: true)
             }
         }.resume()
     }
     
     func installJuniorIPASUpdate()
     {
-        let ipa = "https://github.com/juniorconstantino720-dotcom/junior-ipas/releases/download/alpha/JuniorIPAS.ipa"
-        let encoded = ipa.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ipa
-        if let url = URL(string: "junioripas://install?url=\(encoded)")
+        // Fonte oficial com bundleIdentifier com.junioripas.app (corrige o mismatch
+        // "JuniorIPAS" criado pelo install?url= a partir do nome do arquivo).
+        let source = "https://raw.githubusercontent.com/juniorconstantino720-dotcom/junior-ipas/staging/docs/source.json"
+        let encoded = source.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? source
+        if let url = URL(string: "junioripas://source?url=\(encoded)")
         {
             UIApplication.shared.open(url)
         }
@@ -1088,9 +1120,6 @@ extension SettingsViewController
             {
             case .checkUpdate:
                 self.checkJuniorIPASUpdate()
-                tableView.deselectRow(at: indexPath, animated: true)
-            case .installUpdate:
-                self.installJuniorIPASUpdate()
                 tableView.deselectRow(at: indexPath, animated: true)
             case .sendFeedback:
                 let alertController = UIAlertController(title: "Enviar feedback", message: "Fale com o desenvolvedor no Instagram:", preferredStyle: .actionSheet)

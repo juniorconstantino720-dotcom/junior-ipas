@@ -647,41 +647,7 @@
                                             <userDefinedRuntimeAttribute type="boolean" keyPath="isSelectable" value="YES" />
                                         </userDefinedRuntimeAttributes>
                                         </tableViewCell>
-                                <tableViewCell clipsSubviews="YES" contentMode="scaleToFill" preservesSuperviewLayoutMargins="YES" selectionStyle="default" indentationWidth="10" rowHeight="51" id="O5R-Al-lGj-u1" customClass="InsetGroupTableViewCell" customModule="SideStore" customModuleProvider="target">
-                                        <rect key="frame" x="0.0" y="1084.3333301544189" width="402" height="51" />
-                                        <autoresizingMask key="autoresizingMask" />
-                                        <tableViewCellContentView key="contentView" opaque="NO" clipsSubviews="YES" multipleTouchEnabled="YES" contentMode="center" preservesSuperviewLayoutMargins="YES" insetsLayoutMarginsFromSafeArea="NO" tableViewCell="O5R-Al-lGj-u1" id="CrG-Mr-xQq-u1">
-                                            <rect key="frame" x="0.0" y="0.0" width="402" height="51" />
-                                            <autoresizingMask key="autoresizingMask" />
-                                            <subviews>
-                                                <label opaque="NO" userInteractionEnabled="NO" contentMode="left" horizontalHuggingPriority="251" verticalHuggingPriority="251" ambiguous="YES" text="Instalar atualização" textAlignment="natural" lineBreakMode="tailTruncation" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" id="D6b-cd-pVK-u1">
-                                                    <rect key="frame" x="30" y="15.333333333333334" width="67.333333333333329" height="20.333333333333329" />
-                                                    <fontDescription key="fontDescription" type="system" pointSize="17" />
-                                                    <color key="textColor" white="1" alpha="0.80000000000000004" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace" />
-                                                    <nil key="highlightedColor" />
-                                                </label>
-                                                <imageView clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleAspectFit" horizontalHuggingPriority="251" verticalHuggingPriority="251" ambiguous="YES" translatesAutoresizingMaskIntoConstraints="NO" id="s79-GQ-khr-u1">
-                                                    <rect key="frame" x="356.33333333333331" y="14.333333333333334" width="15.666666666666686" height="22.333333333333329" />
-                                                    <imageReference key="image" image="chevron.right" catalog="system" symbolScale="large" />
-                                                </imageView>
-                                            </subviews>
-                                            <constraints>
-                                                <constraint firstAttribute="trailingMargin" secondItem="s79-GQ-khr-u1" secondAttribute="trailing" id="CEE-QV-QOR-u1" />
-                                                <constraint firstItem="D6b-cd-pVK-u1" firstAttribute="leading" secondItem="CrG-Mr-xQq-u1" secondAttribute="leadingMargin" id="Ead-hV-730-u1" />
-                                                <constraint firstItem="D6b-cd-pVK-u1" firstAttribute="centerY" secondItem="CrG-Mr-xQq-u1" secondAttribute="centerY" id="NWm-mC-iZu-u1" />
-                                                <constraint firstItem="s79-GQ-khr-u1" firstAttribute="centerY" secondItem="CrG-Mr-xQq-u1" secondAttribute="centerY" id="aHu-TU-D0y-u1" />
-                                            </constraints>
-                                        </tableViewCellContentView>
-                                        <color key="backgroundColor" white="1" alpha="0.14999999999999999" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace" />
-                                        <edgeInsets key="layoutMargins" top="8" left="30" bottom="8" right="30" />
-                                        <userDefinedRuntimeAttributes>
-                                            <userDefinedRuntimeAttribute type="number" keyPath="style">
-                                                <integer key="value" value="2" />
-                                            </userDefinedRuntimeAttribute>
-                                            <userDefinedRuntimeAttribute type="boolean" keyPath="isSelectable" value="YES" />
-                                        </userDefinedRuntimeAttributes>
-                                        </tableViewCell>
-                                    <tableViewCell clipsSubviews="YES" contentMode="scaleToFill" preservesSuperviewLayoutMargins="YES" selectionStyle="default" indentationWidth="10" rowHeight="51" id="FMZ-as-Ljo" customClass="InsetGroupTableViewCell" customModule="SideStore" customModuleProvider="target">
+                                <tableViewCell clipsSubviews="YES" contentMode="scaleToFill" preservesSuperviewLayoutMargins="YES" selectionStyle="default" indentationWidth="10" rowHeight="51" id="FMZ-as-Ljo" customClass="InsetGroupTableViewCell" customModule="SideStore" customModuleProvider="target">
                                         <rect key="frame" x="0.0" y="1308.6666622161865" width="402" height="51" />
                                         <autoresizingMask key="autoresizingMask" />
                                         <tableViewCellContentView key="contentView" opaque="NO" clipsSubviews="YES" multipleTouchEnabled="YES" contentMode="center" preservesSuperviewLayoutMargins="YES" insetsLayoutMarginsFromSafeArea="NO" tableViewCell="FMZ-as-Ljo" id="JzL-Of-A3T">

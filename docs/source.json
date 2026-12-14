@@ -1,0 +1,32 @@
+{
+  "name": "Junior IPAS",
+  "identifier": "com.junioripas.source",
+  "subtitle": "Instalador pessoal do Gilson",
+  "description": "Fonte oficial do Junior IPAS. Instagram: @junior9yz",
+  "iconURL": "https://github.com/juniorconstantino720-dotcom.png",
+  "website": "https://www.instagram.com/junior9yz",
+  "tintColor": "0E7C86",
+  "apps": [
+    {
+      "name": "Junior IPAS",
+      "bundleIdentifier": "com.junioripas.app",
+      "developerName": "Junior IPAS",
+      "subtitle": "Instalador de IPAs do Gilson",
+      "localizedDescription": "Instale e renove seus IPAs. Instagram: @junior9yz",
+      "iconURL": "https://github.com/juniorconstantino720-dotcom.png",
+      "tintColor": "0E7C86",
+      "category": "utilities",
+      "versions": [
+        {
+          "version": "0.7.0",
+          "buildVersion": "0700",
+          "date": "2026-12-13T22:17:48Z",
+          "downloadURL": "https://github.com/juniorconstantino720-dotcom/junior-ipas/releases/download/alpha/JuniorIPAS.ipa",
+          "size": 29441198,
+          "minOSVersion": "15.0"
+        }
+      ]
+    }
+  ],
+  "news": []
+}
