@@ -25,6 +25,7 @@ extension AppDelegate
     nonisolated static let importAppDeepLinkURLKey = "fileURL"
     nonisolated static let appBackupResultKey = "result"
     nonisolated static let addSourceDeepLinkURLKey = "sourceURL"
+    nonisolated static let updateBundleIdentifierKey = "juniorUpdateBundleIdentifier"
     
     static func dumpSideBackupLogsIfNeeded() async {
         await Task.detached {
@@ -529,11 +530,13 @@ private extension AppDelegate
                     }
                     
                     let content = UNMutableNotificationContent()
-                    content.title = NSLocalizedString("New Update Available", comment: "")
-                    content.body = String(format: NSLocalizedString("%@ %@ is now available for download.", comment: ""), update.name, latestSupportedVersion.localizedVersion)
+                    content.title = "Nova atualização disponível"
+                    content.body = "\(update.name) \(latestSupportedVersion.localizedVersion) está disponível. Toque para instalar."
                     content.sound = .default
+                    content.userInfo = [AppDelegate.updateBundleIdentifierKey: update.bundleIdentifier]
                     
-                    let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
+                    let identifier = "junior-update-\(update.bundleIdentifier)-\(latestSupportedVersion.version)-\(latestSupportedVersion.buildVersion ?? "")"
+                    let request = UNNotificationRequest(identifier: identifier, content: content, trigger: nil)
                     UNUserNotificationCenter.current().add(request)
                 }
                 
@@ -717,5 +720,16 @@ private extension AppDelegate {
 extension AppDelegate: UNUserNotificationCenterDelegate {
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
         completionHandler([.banner, .sound])
+    }
+    
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
+        defer { completionHandler() }
+        guard response.notification.request.content.userInfo[AppDelegate.updateBundleIdentifierKey] != nil else { return }
+        DispatchQueue.main.async {
+            let root = UIApplication.shared.connectedScenes
+                .compactMap { ($0 as? UIWindowScene)?.windows.first(where: { $0.isKeyWindow })?.rootViewController }
+                .first
+            (root as? TabBarController)?.presentMyApps(self)
+        }
     }
 }
