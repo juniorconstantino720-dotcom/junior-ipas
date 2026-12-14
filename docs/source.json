@@ -32,5 +32,63 @@
       "downloadURL": "https://github.com/juniorconstantino720-dotcom/junior-ipas/releases/download/alpha/JuniorIPAS.ipa",
       "size": 17673620
     }
+  ],
+  "news": [
+    {
+      "title": "Adicionar fonte: Delta / AltStore",
+      "identifier": "rec-apps-altstore-io",
+      "caption": "Emulador Delta e apps oficiais do AltStore. Toque para adicionar esta fonte no Junior IPAS.",
+      "date": "2026-12-14T01:30:00-03:00",
+      "tintColor": "18C29C",
+      "url": "junioripas://source?url=https%3A%2F%2Fapps.altstore.io"
+    },
+    {
+      "title": "Adicionar fonte: UTM",
+      "identifier": "rec-alt-getutm-app",
+      "caption": "Maquinas virtuais no iPhone (Windows, Linux e mais). Toque para adicionar esta fonte no Junior IPAS.",
+      "date": "2026-12-14T01:30:00-03:00",
+      "tintColor": "5E5CE6",
+      "url": "junioripas://source?url=https%3A%2F%2Falt.getutm.app"
+    },
+    {
+      "title": "Adicionar fonte: Provenance",
+      "identifier": "rec-provenance-emu-com",
+      "caption": "Emulador multi-sistema: varios consoles em um app. Toque para adicionar esta fonte no Junior IPAS.",
+      "date": "2026-12-14T01:30:00-03:00",
+      "tintColor": "FF375F",
+      "url": "junioripas://source?url=https%3A%2F%2Fprovenance-emu.com%2Fapps.json"
+    },
+    {
+      "title": "Adicionar fonte: iSH",
+      "identifier": "rec-ish-app",
+      "caption": "Terminal Linux no iPhone. Toque para adicionar esta fonte no Junior IPAS.",
+      "date": "2026-12-14T01:30:00-03:00",
+      "tintColor": "64D2FF",
+      "url": "junioripas://source?url=https%3A%2F%2Fish.app%2Faltstore.json"
+    },
+    {
+      "title": "Adicionar fonte: DolphiniOS",
+      "identifier": "rec-altstore-oatmealdome-me",
+      "caption": "Emulador de GameCube e Wii. Toque para adicionar esta fonte no Junior IPAS.",
+      "date": "2026-12-14T01:30:00-03:00",
+      "tintColor": "0A84FF",
+      "url": "junioripas://source?url=https%3A%2F%2Faltstore.oatmealdome.me"
+    },
+    {
+      "title": "Adicionar fonte: Flycast",
+      "identifier": "rec-flyinghead-github-io",
+      "caption": "Emulador de Dreamcast. Toque para adicionar esta fonte no Junior IPAS.",
+      "date": "2026-12-14T01:30:00-03:00",
+      "tintColor": "FF9F0A",
+      "url": "junioripas://source?url=https%3A%2F%2Fflyinghead.github.io%2Fflycast-builds%2Faltstore.json"
+    },
+    {
+      "title": "Adicionar fonte: PokeMMO",
+      "identifier": "rec-pokemmo-com",
+      "caption": "MMO de Pokemon para jogar online. Toque para adicionar esta fonte no Junior IPAS.",
+      "date": "2026-12-14T01:30:00-03:00",
+      "tintColor": "30D158",
+      "url": "junioripas://source?url=https%3A%2F%2Fpokemmo.com%2Faltstore"
+    }
   ]
 }
