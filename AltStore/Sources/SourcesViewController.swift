@@ -50,7 +50,7 @@ final class SourcesViewController: UICollectionViewController
         #endif
 
         // Set title
-        navigationItem.title = "Fontes"
+        navigationItem.title = "Sources"
         navigationController?.navigationBar.layoutMargins.left = 20
         
         let layout = self.makeLayout()
