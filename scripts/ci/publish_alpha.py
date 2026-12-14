@@ -14,6 +14,7 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -55,8 +56,8 @@ def read_versions():
     return marketing, build
 
 
-def fetch_source(repo, branch, path):
-    status, data = api("GET", f"https://api.github.com/repos/{OWNER}/{repo}/contents/{path}?ref={branch}")
+def fetch_source(repo, branch, path, ref=None):
+    status, data = api("GET", f"https://api.github.com/repos/{OWNER}/{repo}/contents/{path}?ref={ref or branch}")
     if status == 404:
         raise SystemExit(f"source missing: {repo} {path}@{branch}")
     content = base64.b64decode(data["content"]).decode()
@@ -97,31 +98,65 @@ def update_entry(app, marketing, build, size, date):
     del versions[5:]
 
 
+def source_matches(source, build, size, date):
+    app = junior_entry(source)
+    versions = app.get("versions") or [{}]
+    newest = versions[0]
+    return (
+        app.get("size") == size
+        and newest.get("size") == size
+        and app.get("versionDate") == date
+        and newest.get("date") == date
+        and build_int(newest.get("buildVersion")) == build_int(build)
+        and newest.get("downloadURL") == DOWNLOAD_URL
+    )
+
+
 def put_source(repo, branch, path, marketing, build, size, date):
+    commit_sha = None
     for attempt in range(3):
         sha, source = fetch_source(repo, branch, path)
+        if source_matches(source, build, size, date):
+            print(f"source ok: {repo}@{branch} {marketing} build {build} size {size} date {date} (already)")
+            return
         update_entry(junior_entry(source), marketing, build, size, date)
         content = json.dumps(source, indent=2, ensure_ascii=False) + "\n"
         try:
-            api("PUT", f"https://api.github.com/repos/{OWNER}/{repo}/contents/{path}", {
+            _, result = api("PUT", f"https://api.github.com/repos/{OWNER}/{repo}/contents/{path}", {
                 "message": f"source: Junior IPAS {marketing} ({build}) [skip ci]",
                 "content": base64.b64encode(content.encode()).decode(),
                 "sha": sha,
                 "branch": branch,
             })
+            commit_sha = (result.get("commit") or {}).get("sha")
             break
         except SystemExit:
             if attempt == 2:
                 raise
-    # Read back and validate against the published artifact.
-    _, source = fetch_source(repo, branch, path)
-    app = junior_entry(source)
-    newest = app["versions"][0]
-    assert app["size"] == size and newest["size"] == size, f"{repo} source size mismatch"
-    assert app["versionDate"] == date and newest["date"] == date, f"{repo} source date mismatch"
-    assert build_int(newest["buildVersion"]) == build_int(build), f"{repo} source build mismatch"
-    assert newest["downloadURL"] == DOWNLOAD_URL, f"{repo} source URL mismatch"
-    print(f"source ok: {repo}@{branch} {marketing} build {build} size {size} date {date}")
+            time.sleep(2 * (attempt + 1))
+    # Read back and validate against the published artifact. Fetching the
+    # branch right after the PUT can return the stale pre-commit content
+    # (build 0715: junior source updated, read-back still showed the old
+    # size, the assert aborted before the nexus source was touched).
+    # Validate at the PUT's commit SHA first, and retry before failing.
+    last = None
+    for attempt in range(8):
+        try:
+            _, source = fetch_source(repo, branch, path, ref=commit_sha)
+            if source_matches(source, build, size, date):
+                print(f"source ok: {repo}@{branch} {marketing} build {build} size {size} date {date}")
+                return
+            app = junior_entry(source)
+            newest = (app.get("versions") or [{}])[0]
+            last = (f"size {app.get('size')}/{newest.get('size')} "
+                    f"build {newest.get('buildVersion')} date {newest.get('date')}")
+        except SystemExit as e:
+            last = str(e)
+        if attempt < 7:
+            time.sleep(3)
+    raise SystemExit(
+        f"{repo} source size mismatch after retries: expected build {build} "
+        f"size {size} date {date}, read back {last}")
 
 
 def main():
@@ -157,8 +192,17 @@ def main():
         raise SystemExit(f"uploaded size {size} != local {ipa.stat().st_size}")
     print(f"release alpha ok: JuniorIPAS.ipa size {size} date {date}")
 
+    # Update every source even if one fails validation, so a stale
+    # read-back on the first never leaves the second source behind.
+    errors = []
     for repo, branch, path in SOURCES:
-        put_source(repo, branch, path, marketing, build, size, date)
+        try:
+            put_source(repo, branch, path, marketing, build, size, date)
+        except SystemExit as e:
+            errors.append(str(e))
+            print(f"source FAILED: {repo}@{branch}: {e}", file=sys.stderr)
+    if errors:
+        raise SystemExit("source update failed: " + "; ".join(errors))
     print(f"published: {DOWNLOAD_URL}")
 
 
