@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Publish JuniorIPAS.ipa to the GitHub `alpha` release and update both sources.
+"""Publish JuniorIPAS.ipa to the GitHub `alpha` release and update its source.
 
 Runs in Codemagic after the IPA is built. Requires GH_TOKEN (or GITHUB_TOKEN)
-with Contents read/write on junior-ipas and nexus-strike. The token is read
+with Contents read/write on junior-ipas. The token is read
 from the environment only and never printed.
 
 Order matters: sources are checked for downgrade before the release asset is
@@ -22,9 +22,10 @@ from pathlib import Path
 OWNER = "juniorconstantino720-dotcom"
 BUNDLE_ID = "com.junioripas.app"
 DOWNLOAD_URL = f"https://github.com/{OWNER}/junior-ipas/releases/download/alpha/JuniorIPAS.ipa"
+# Junior IPAS lives only in its own source; the Nexus source lists
+# only the game, otherwise Browse shows Junior IPAS twice.
 SOURCES = [
     ("junior-ipas", "staging", "docs/source.json"),
-    ("nexus-strike", "agents/main", "docs/source.json"),
 ]
 ROOT = Path(__file__).resolve().parents[2]
 TOKEN = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN") or ""
