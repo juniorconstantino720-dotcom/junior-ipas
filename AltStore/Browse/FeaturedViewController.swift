@@ -84,6 +84,15 @@ class FeaturedViewController: UICollectionViewController
         self.collectionView.register(ButtonCollectionReusableView.self, forSupplementaryViewOfKind: ElementKind.button.rawValue, withReuseIdentifier: ElementKind.button.rawValue)
         
         self.collectionView.backgroundColor = .altBackground
+        self.collectionView.alwaysBounceVertical = true
+        #if !os(tvOS)
+        let refreshControl = UIRefreshControl(frame: .zero, primaryAction: UIAction { [weak self] _ in
+            self?.updateSources()
+        })
+        refreshControl.tintColor = .white
+        refreshControl.attributedTitle = NSAttributedString(string: "Atualizando fontes\u2026", attributes: [.foregroundColor: UIColor.white])
+        self.collectionView.refreshControl = refreshControl
+        #endif
         self.collectionView.directionalLayoutMargins.leading = 20
         self.collectionView.directionalLayoutMargins.trailing = 20
         
@@ -450,6 +459,35 @@ private extension FeaturedViewController
 
 private extension FeaturedViewController
 {
+    func updateSources()
+    {
+        let startTime = Date()
+        AppManager.shared.updateAllSources { result in
+            let delay = max(0, 0.8 - Date().timeIntervalSince(startTime))
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                #if !os(tvOS)
+                self.collectionView.refreshControl?.endRefreshing()
+                #endif
+            }
+            if case .success = result
+            {
+                let updateCount = (try? DatabaseManager.shared.viewContext.count(for: InstalledApp.supportedUpdatesFetchRequest())) ?? 0
+                if updateCount > 0
+                {
+                    let text = updateCount == 1 ? "1 atualiza\u00e7\u00e3o dispon\u00edvel" : "\(updateCount) atualiza\u00e7\u00f5es dispon\u00edveis"
+                    let toastView = ToastView(text: text, detailText: "Toque para ver e baixar em My Apps.")
+                    toastView.addTarget(nil, action: #selector(TabBarController.presentMyApps), for: .touchUpInside)
+                    toastView.show(in: self)
+                }
+                return
+            }
+            guard case .failure(let error) = result else { return }
+            let toastView = ToastView(error: error)
+            toastView.addTarget(nil, action: #selector(TabBarController.presentSources), for: .touchUpInside)
+            toastView.show(in: self)
+        }
+    }
+    
     @objc func performAppAction(_ sender: PillButton)
     {
         let point = self.collectionView.convert(sender.center, from: sender.superview)
