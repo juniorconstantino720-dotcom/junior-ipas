@@ -5,6 +5,8 @@ workflows:
     max_build_duration: 120
     environment:
       xcode: latest
+      groups:
+        - github
       vars:
         CHANNEL: alpha
         RELEASE_NAME: Alpha
