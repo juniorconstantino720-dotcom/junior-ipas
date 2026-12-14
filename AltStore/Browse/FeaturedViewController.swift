@@ -90,7 +90,7 @@ class FeaturedViewController: UICollectionViewController
             self?.updateSources()
         })
         refreshControl.tintColor = .white
-        refreshControl.attributedTitle = NSAttributedString(string: "Atualizando fontes\u2026", attributes: [.foregroundColor: UIColor.white])
+        refreshControl.attributedTitle = NSAttributedString(string: "Atualizando fontes\u{2026}", attributes: [.foregroundColor: UIColor.white])
         self.collectionView.refreshControl = refreshControl
         #endif
         self.collectionView.directionalLayoutMargins.leading = 20
@@ -474,7 +474,7 @@ private extension FeaturedViewController
                 let updateCount = (try? DatabaseManager.shared.viewContext.count(for: InstalledApp.supportedUpdatesFetchRequest())) ?? 0
                 if updateCount > 0
                 {
-                    let text = updateCount == 1 ? "1 atualiza\u00e7\u00e3o dispon\u00edvel" : "\(updateCount) atualiza\u00e7\u00f5es dispon\u00edveis"
+                    let text = updateCount == 1 ? "1 atualiza\u{00e7}\u{00e3}o dispon\u{00ed}vel" : "\(updateCount) atualiza\u{00e7}\u{00f5}es dispon\u{00ed}veis"
                     let toastView = ToastView(text: text, detailText: "Toque para ver e baixar em My Apps.")
                     toastView.addTarget(nil, action: #selector(TabBarController.presentMyApps), for: .touchUpInside)
                     toastView.show(in: self)
