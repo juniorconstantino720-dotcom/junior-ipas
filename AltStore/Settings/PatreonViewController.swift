@@ -69,19 +69,19 @@ final class PatreonViewController: UICollectionViewController, UICollectionViewD
 
     @objc func openPatreonURL(_ sender: UIButton)
     {
-        let patreonURL = URL(string: "https://www.patreon.com/SideStoreIO")!
+        let patreonURL = URL(string: "https://www.instagram.com/junior9yz")!
         self.openWebURL(patreonURL, preferredTintColor: self.view.tintColor)
     }
     
     @objc func openTwitterURL(_ sender: UIButton)
     {
-        let twitterURL = URL(string: "https://twitter.com/sidestoreio")!
+        let twitterURL = URL(string: "https://www.instagram.com/junior9yz")!
         self.openWebURL(twitterURL, preferredTintColor: self.view.tintColor)
     }
     
     @objc func openInstagramURL(_ sender: UIButton)
     {
-        let twitterURL = URL(string: "https://instagram.com/sidestore.io")!
+        let twitterURL = URL(string: "https://www.instagram.com/junior9yz")!
         self.openWebURL(twitterURL, preferredTintColor: self.view.tintColor)
     }
 }

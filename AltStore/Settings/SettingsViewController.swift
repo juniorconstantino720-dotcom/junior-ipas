@@ -26,7 +26,6 @@ extension SettingsViewController
     {
         case signIn
         case account
-        case patreon
         case display
         case appRefresh
         case instructions
@@ -140,10 +139,6 @@ final class SettingsViewController: UITableViewController
 //    @IBOutlet private var refreshSideJITServer: UILabel!
     @IBOutlet private var disableResponseCachingSwitch: UISwitch!
     
-    @IBOutlet private var mastodonButton: UIButton!
-    @IBOutlet private var threadsButton: UIButton!
-    @IBOutlet private var twitterButton: UIButton!
-    @IBOutlet private var githubButton: UIButton!
     
     @IBOutlet private var versionLabel: UILabel!
     
@@ -162,7 +157,6 @@ final class SettingsViewController: UITableViewController
     {
         super.init(coder: aDecoder)
         
-        NotificationCenter.default.addObserver(self, selector: #selector(SettingsViewController.openPatreonSettings(_:)), name: AppDelegate.openPatreonSettingsDeepLinkNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(SettingsViewController.openErrorLog(_:)), name: ToastView.openErrorLogNotification, object: nil)
     }
     
@@ -214,19 +208,6 @@ final class SettingsViewController: UITableViewController
             self.navigationController?.tabBarItem.scrollEdgeAppearance = appearance
         }
         #endif
-        
-        // We can only configure the contentMode for a button's background image from Interface Builder.
-        // This works, but it means buttons don't visually highlight because there's no foreground image.
-        // As a workaround, we manually set the foreground image + contentMode here.
-        for button in [self.mastodonButton!, self.threadsButton!, self.twitterButton!, self.githubButton!]
-        {
-            // Get the assigned image from Interface Builder.
-            let image = button.configuration?.background.image
-            
-            button.configuration = nil
-            button.setImage(image, for: .normal)
-            button.imageView?.contentMode = .scaleAspectFit
-        }
         
     }
     
@@ -326,7 +307,7 @@ private extension SettingsViewController
         let paragraphStyle = NSMutableParagraphStyle()
         paragraphStyle.alignment = .center
         let attributed = NSMutableAttributedString(
-            string: "Copied! ",
+            string: "Copiado! ",
             attributes: [
                 .font: UIFont.systemFont(ofSize: 14),
                 .foregroundColor: UIColor.white.withAlphaComponent(0.7),
@@ -443,34 +424,24 @@ private extension SettingsViewController
         case .signIn:
             if isHeader
             {
-                settingsHeaderFooterView.primaryLabel.text = NSLocalizedString("ACCOUNT", comment: "")
+                settingsHeaderFooterView.primaryLabel.text = NSLocalizedString("CONTA", comment: "")
             }
             else
             {
                 settingsHeaderFooterView.secondaryLabel.text = NSLocalizedString("Entre com seu Apple ID para baixar apps no Junior IPAS.", comment: "")
             }
             
-        case .patreon:
-            if isHeader
-            {
-                settingsHeaderFooterView.primaryLabel.text = NSLocalizedString("SUPPORT US", comment: "")
-            }
-            else
-            {
-                settingsHeaderFooterView.secondaryLabel.text = NSLocalizedString("Junior IPAS — instalador pessoal do Gilson.", comment: "")
-            }
-
         case .account:
-            settingsHeaderFooterView.primaryLabel.text = NSLocalizedString("ACCOUNT", comment: "")
+            settingsHeaderFooterView.primaryLabel.text = NSLocalizedString("CONTA", comment: "")
             
-            settingsHeaderFooterView.button.setTitle(NSLocalizedString("SIGN OUT", comment: ""), for: .normal)
+            settingsHeaderFooterView.button.setTitle(NSLocalizedString("SAIR", comment: ""), for: .normal)
             settingsHeaderFooterView.button.addTarget(self, action: #selector(SettingsViewController.signOut(_:)), for: .primaryActionTriggered)
             settingsHeaderFooterView.button.isHidden = false
             
         case .appRefresh:
             if isHeader
             {
-                settingsHeaderFooterView.primaryLabel.text = NSLocalizedString("REFRESHING APPS", comment: "")
+                settingsHeaderFooterView.primaryLabel.text = NSLocalizedString("RENOVAÇÃO DE APPS", comment: "")
             }
             else
             {
@@ -480,7 +451,7 @@ private extension SettingsViewController
         case .display:
             if isHeader
             {
-                settingsHeaderFooterView.primaryLabel.text = NSLocalizedString("DISPLAY", comment: "")
+                settingsHeaderFooterView.primaryLabel.text = NSLocalizedString("APARÊNCIA", comment: "")
             }
             else
             {
@@ -494,15 +465,15 @@ private extension SettingsViewController
         case .techyThings:
             if isHeader
             {
-                settingsHeaderFooterView.primaryLabel.text = NSLocalizedString("TECHY THINGS", comment: "")
+                settingsHeaderFooterView.primaryLabel.text = NSLocalizedString("FERRAMENTAS", comment: "")
             }
             else
             {
-                settingsHeaderFooterView.secondaryLabel.text = NSLocalizedString("Free up disk space by removing non-essential data, such as temporary files and backups for uninstalled apps.", comment: "")
+                settingsHeaderFooterView.secondaryLabel.text = NSLocalizedString("Libere espaço removendo dados não essenciais, como arquivos temporários e backups de apps desinstalados.", comment: "")
             }
             
         case .credits:
-            settingsHeaderFooterView.primaryLabel.text = NSLocalizedString("CREDITS", comment: "")
+            settingsHeaderFooterView.primaryLabel.text = NSLocalizedString("CRÉDITOS", comment: "")
             
         case .update:
             if isHeader
@@ -515,10 +486,10 @@ private extension SettingsViewController
             }
             
         case .advancedSettings:
-            settingsHeaderFooterView.primaryLabel.text = NSLocalizedString("ADVANCED SETTINGS", comment: "")
+            settingsHeaderFooterView.primaryLabel.text = NSLocalizedString("CONFIGURAÇÕES AVANÇADAS", comment: "")
 
         case .diagnostics:
-            settingsHeaderFooterView.primaryLabel.text = NSLocalizedString("DIAGNOSTICS", comment: "")
+            settingsHeaderFooterView.primaryLabel.text = NSLocalizedString("DIAGNÓSTICO", comment: "")
             
         // case .macDirtyCow:
         //     if isHeader
@@ -622,16 +593,16 @@ private extension SettingsViewController
         let contentVC = SignOutAlertViewController()
         
         let alertController = UIAlertController(
-            title: NSLocalizedString("Sign Out", comment: ""),
-            message: NSLocalizedString("Are you sure you want to sign out? You will no longer be able to install or refresh apps once you sign out.", comment: ""),
+            title: NSLocalizedString("Sair", comment: ""),
+            message: NSLocalizedString("Tem certeza que quer sair? Você não poderá instalar nem renovar apps depois de sair.", comment: ""),
             preferredStyle: .alert
         )
         
         alertController.setValue(contentVC, forKey: "contentViewController")
         
-        let cancelAction = UIAlertAction(title: NSLocalizedString("Cancel", comment: ""), style: .cancel, handler: nil)
+        let cancelAction = UIAlertAction(title: NSLocalizedString("Cancelar", comment: ""), style: .cancel, handler: nil)
         
-        let signOutAction = UIAlertAction(title: NSLocalizedString("Sign Out", comment: ""), style: .destructive) { [weak self] _ in
+        let signOutAction = UIAlertAction(title: NSLocalizedString("Sair", comment: ""), style: .destructive) { [weak self] _ in
             let keepCert = contentVC.isChecked
             let keepAnisette = contentVC.isKeepAnisetteChecked
             let keepAnisetteHeaders = contentVC.isKeepAnisetteHeadersChecked
@@ -705,7 +676,7 @@ private extension SettingsViewController
                     guard UserDefaults.standard.recreateDatabaseOnNextStart else {
                         return
                     }
-                    let toast = ToastView(text: "Database Delete Scheduled on Next Launch", detailText: "App is closing in \(time) seconds...")
+                    let toast = ToastView(text: "Banco de dados será apagado na próxima abertura", detailText: "O app fecha em \(time) segundos...")
                     toast.tintColor = .altPrimary
                     toast.preferredDuration = 1
                     toast.show(in: self)
@@ -753,15 +724,15 @@ private extension SettingsViewController
     func clearCache()
     {
         let makeCacheTitle: (String) -> String = { sizeString in
-            String(format: NSLocalizedString("Limpar o cache do Junior IPAS?\n\nCache Size: %@", comment: ""), sizeString)
+            String(format: NSLocalizedString("Limpar o cache do Junior IPAS?\n\nTamanho do cache: %@", comment: ""), sizeString)
         }
-        let alertController = UIAlertController(title: makeCacheTitle(NSLocalizedString("Calculating…", comment: "")),
-                                                message: NSLocalizedString("This will remove all temporary files as well as backups for uninstalled apps.", comment: ""),
+        let alertController = UIAlertController(title: makeCacheTitle(NSLocalizedString("Calculando…", comment: "")),
+                                                message: NSLocalizedString("Isso remove todos os arquivos temporários e backups de apps desinstalados.", comment: ""),
                                                 preferredStyle: .actionSheet)
         alertController.addAction(UIAlertAction(title: UIAlertAction.cancel.title, style: UIAlertAction.cancel.style) { [weak self] _ in
             self?.tableView.indexPathForSelectedRow.map { self?.tableView.deselectRow(at: $0, animated: true) }
         })
-        alertController.addAction(UIAlertAction(title: NSLocalizedString("Clear Cache", comment: ""), style: .destructive) { [weak self] _ in
+        alertController.addAction(UIAlertAction(title: NSLocalizedString("Limpar cache", comment: ""), style: .destructive) { [weak self] _ in
             AppManager.shared.clearAppCache { result in
                 DispatchQueue.main.async {
                     self?.tableView.indexPathForSelectedRow.map { self?.tableView.deselectRow(at: $0, animated: true) }
@@ -770,7 +741,7 @@ private extension SettingsViewController
                     {
                     case .success: break
                     case .failure(let error):
-                        let alertController = UIAlertController(title: NSLocalizedString("Unable to Clear Cache", comment: ""), message: error.localizedDescription, preferredStyle: .alert)
+                        let alertController = UIAlertController(title: NSLocalizedString("Não foi possível limpar o cache", comment: ""), message: error.localizedDescription, preferredStyle: .alert)
                         alertController.addAction(.ok)
                         self?.present(alertController, animated: true)
                     }
@@ -813,82 +784,10 @@ private extension SettingsViewController
         }
     }
     
-    func openTwitter(username: String)
-    {
-        let twitterAppURL = URL(string: "twitter://user?screen_name=" + username)!
-        UIApplication.shared.open(twitterAppURL, options: [:]) { (success) in
-            if success
-            {
-                if let selectedIndexPath = self.tableView.indexPathForSelectedRow
-                {
-                    self.tableView.deselectRow(at: selectedIndexPath, animated: true)
-                }
-            }
-            else
-            {
-                let safariURL = URL(string: "https://twitter.com/" + username)!
-                self.openWebURL(safariURL, preferredTintColor: .altPrimary)
-            }
-        }
-    }
-    
-    func openMastodon(username: String)
-    {
-        // Rely on universal links to open app.
-        
-        let components = username.split(separator: "@")
-        guard components.count == 2 else { return }
-        
-        let server = String(components[1])
-        let username = "@" + String(components[0])
-        
-        guard let serverURL = URL(string: "https://" + server) else { return }
-        
-        let mastodonURL = serverURL.appendingPathComponent(username)
-        UIApplication.shared.open(mastodonURL, options: [:])
-    }
-    
-    func openThreads(username: String)
-    {
-        // Rely on universal links to open app.
-        
-        let safariURL = URL(string: "https://www.threads.net/@" + username)!
-        UIApplication.shared.open(safariURL, options: [:])
-    }
-    
-    @IBAction func followAltStoreMastodon()
-    {
-        self.openMastodon(username: "@sidestoreio@fosstodon.org")
-    }
-    
-    @IBAction func followAltStoreThreads()
-    {
-        self.openThreads(username: "sidestore.io")
-    }
-    
-    @IBAction func followAltStoreTwitter()
-    {
-        self.openTwitter(username: "sidestoreio")
-    }
-    
-    @IBAction func followAltStoreGitHub()
-    {
-        UIApplication.shared.open(AppConstants.URLs.sideStoreGitHub, options: [:])
-    }
 }
 
 private extension SettingsViewController
 {
-    @objc func openPatreonSettings(_ notification: Notification)
-    {
-        guard self.presentedViewController == nil else { return }
-                
-        UIView.performWithoutAnimation {
-            self.navigationController?.popViewController(animated: false)
-            self.performSegue(withIdentifier: "showPatreon", sender: nil)
-        }
-    }
-
     @objc func openErrorLog(_: Notification) {
         guard self.presentedViewController == nil else { return }
 
@@ -1028,7 +927,7 @@ extension SettingsViewController
         case _ where isSectionHidden(section): return nil
         case .signIn where self.activeTeam != nil: return nil
         case .account where self.activeTeam == nil: return nil
-        case .signIn, .account, .patreon, .display, .appRefresh, .techyThings, .credits, .update, .advancedSettings, .diagnostics /* ,.macDirtyCow */:
+        case .signIn, .account, .display, .appRefresh, .techyThings, .credits, .update, .advancedSettings, .diagnostics /* ,.macDirtyCow */:
             let headerView = tableView.dequeueReusableHeaderFooterView(withIdentifier: "HeaderFooterView") as! SettingsHeaderFooterView
             self.prepare(headerView, for: section, isHeader: true)
             return headerView
@@ -1044,8 +943,8 @@ extension SettingsViewController
         {
         case _ where isSectionHidden(section): return nil
         case .signIn where self.activeTeam != nil: return nil
-        // case .signIn, .patreon, .display, .appRefresh, .techyThings, .macDirtyCow:
-        case .signIn, .patreon, .display, .appRefresh, .techyThings, .update:
+        // case .signIn, .display, .appRefresh, .techyThings, .macDirtyCow:
+        case .signIn, .display, .appRefresh, .techyThings, .update:
             let footerView = tableView.dequeueReusableHeaderFooterView(withIdentifier: "HeaderFooterView") as! SettingsHeaderFooterView
             self.prepare(footerView, for: section, isHeader: false)
             return footerView
@@ -1062,7 +961,7 @@ extension SettingsViewController
         case _ where isSectionHidden(section): return 1.0
         case .signIn where self.activeTeam != nil: return 1.0
         case .account where self.activeTeam == nil: return 1.0
-        case .signIn, .account, .patreon, .display, .appRefresh, .techyThings, .credits, .update, .advancedSettings, .diagnostics:
+        case .signIn, .account, .display, .appRefresh, .techyThings, .credits, .update, .advancedSettings, .diagnostics:
             let height = self.preferredHeight(for: self.prototypeHeaderFooterView, in: section, isHeader: true)
             return height
             
@@ -1078,8 +977,8 @@ extension SettingsViewController
         case _ where isSectionHidden(section): return 1.0
         case .signIn where self.activeTeam != nil: return 1.0
         case .account where self.activeTeam == nil: return 1.0            
-        // case .signIn, .patreon, .display, .appRefresh, .techyThings, .macDirtyCow:
-        case .signIn, .patreon, .display, .appRefresh, .techyThings, .update:
+        // case .signIn, .display, .appRefresh, .techyThings, .macDirtyCow:
+        case .signIn, .display, .appRefresh, .techyThings, .update:
             let height = self.preferredHeight(for: self.prototypeHeaderFooterView, in: section, isHeader: false)
             return height
             
@@ -1090,6 +989,28 @@ extension SettingsViewController
 
 extension SettingsViewController
 {
+
+    override func tableView(_ tableView: UITableView, willSelectRowAt indexPath: IndexPath) -> IndexPath?
+    {
+        // Developers (Junior IPAS) opens the developer Instagram directly.
+        // Handling it here, before selection/segue processing, guarantees the
+        // tap is never intercepted by storyboard navigation.
+        if Section.allCases[indexPath.section] == .credits,
+           CreditsRow.allCases[indexPath.row] == .developer
+        {
+            let appURL = URL(string: "instagram://user?username=junior9yz")!
+            let webURL = URL(string: "https://www.instagram.com/junior9yz")!
+            UIApplication.shared.open(appURL, options: [:]) { success in
+                if !success
+                {
+                    UIApplication.shared.open(webURL, options: [:])
+                }
+            }
+            return nil
+        }
+        return indexPath
+    }
+
     override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath)
     {
         let section = Section.allCases[indexPath.section]
@@ -1123,6 +1044,7 @@ extension SettingsViewController
             case .healthCheck:
                 let healthCheckView = HealthCheckView()
                 let vc = UIHostingController(rootView: healthCheckView)
+                vc.title = NSLocalizedString("Verificação de saúde", comment: "")
                 
                 #if !os(tvOS)
                 let appearance = UINavigationBarAppearance()
@@ -1166,10 +1088,7 @@ extension SettingsViewController
             switch row
             {
             case .developer:
-                if let url = URL(string: "https://www.instagram.com/junior9yz")
-                {
-                    UIApplication.shared.open(url)
-                }
+                break // handled in willSelectRowAt so no segue/navigation can intercept the tap
             case .softwareLicenses: break
             }
             
@@ -1192,56 +1111,24 @@ extension SettingsViewController
             switch row
             {
             case .sendFeedback:
-                let alertController = UIAlertController(title: "Send Feedback", message: "Choose a method to send feedback:", preferredStyle: .actionSheet)
-                
-                // Option 1: GitHub
-                alertController.addAction(UIAlertAction(title: "GitHub", style: .default) { _ in
-                    self.openWebURL(AppConstants.URLs.sideStoreIssues, preferredTintColor: .altPrimary)
-                })
-                
-                // Option 2: Discord
-                alertController.addAction(UIAlertAction(title: "Discord", style: .default) { _ in
-                    self.openWebURL(AppConstants.URLs.sideStoreDiscord, preferredTintColor: .altPrimary)
-                })
-                
-                #if !os(tvOS)
-                // Option 3: Mail
-                alertController.addAction(UIAlertAction(title: "Send Email", style: .default) { _ in
-                    if MFMailComposeViewController.canSendMail() {
-                        let mailViewController = MFMailComposeViewController()
-                        mailViewController.mailComposeDelegate = self
-                        mailViewController.setToRecipients(["support@sidestore.io"])
-
-                        // TODO: MARKETING_VERSION is going to be set anyways so this needs to be fixed for beta
-                        if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
-                            mailViewController.setSubject("SideStore Beta \(version) Feedback")
-                        } else {
-                            mailViewController.setSubject("SideStore Beta Feedback")
-                        }
-
-                       self.present(mailViewController, animated: true, completion: nil)
-                    } else {
-                      let toastView = ToastView(text: NSLocalizedString("Cannot Send Mail", comment: ""), detailText: nil)
-                      toastView.show(in: self)
+                let alertController = UIAlertController(title: "Enviar feedback", message: "Fale com o desenvolvedor no Instagram:", preferredStyle: .actionSheet)
+                alertController.addAction(UIAlertAction(title: "Instagram @junior9yz", style: .default) { _ in
+                    if let url = URL(string: "https://www.instagram.com/junior9yz")
+                    {
+                        UIApplication.shared.open(url)
                     }
                 })
-                #endif
-                
-                // Cancel action
-                alertController.addAction(UIAlertAction(title: "Cancel", style: .cancel, handler: nil))
-                
-                // For iPad: Set the source view if presenting on iPad to avoid crashes
+                alertController.addAction(UIAlertAction(title: "Cancelar", style: .cancel, handler: nil))
                 if let popoverController = alertController.popoverPresentationController {
                     popoverController.sourceView = self.view
                     popoverController.sourceRect = self.view.bounds
                 }
-                
-                // Present the action sheet
                 self.present(alertController, animated: true, completion: nil)
                 
             case .refreshSideJITServer:
                 let jitConfigView = SideJITServerConfigView()
                 let vc = UIHostingController(rootView: jitConfigView)
+                vc.title = NSLocalizedString("Servidor JIT", comment: "")
                 #if !os(tvOS)
                 let appearance = UINavigationBarAppearance()
                 appearance.configureWithDefaultBackground()
@@ -1293,7 +1180,7 @@ extension SettingsViewController
                 let discoveryView = BonjourDiscoveryView()
                 let vc = UIHostingController(rootView: discoveryView)
                 vc.view.backgroundColor = .settingsBackground
-                vc.title = NSLocalizedString("Network Discovery", comment: "")
+                vc.title = NSLocalizedString("Descoberta de rede", comment: "")
                 self.prepare(for: UIStoryboardSegue(identifier: "diagnostics", source: self, destination: vc), sender: nil)
 
             case .developerServices:
@@ -1315,14 +1202,14 @@ extension SettingsViewController
                 let backupView = BackupAndRestoreView()
                 let vc = UIHostingController(rootView: backupView)
                 vc.view.backgroundColor = .settingsBackground
-                vc.title = NSLocalizedString("Backup & Restore", comment: "")
+                vc.title = NSLocalizedString("Backup e restauração", comment: "")
                 self.prepare(for: UIStoryboardSegue(identifier: "diagnostics", source: self, destination: vc), sender: nil)
                 
             case .userCustomizations:
                 let userCustomizationsView = UserCustomizationsView()
                 let vc = UIHostingController(rootView: userCustomizationsView)
                 vc.view.backgroundColor = .settingsBackground
-                vc.title = NSLocalizedString("User Customizations", comment: "")
+                vc.title = NSLocalizedString("Personalização", comment: "")
                 self.prepare(for: UIStoryboardSegue(identifier: "diagnostics", source: self, destination: vc), sender: nil)
                 
             case .refreshAttempts: break
@@ -1335,19 +1222,19 @@ extension SettingsViewController
                 let developerOptionsView = DeveloperOptionsView()
                 let hostingController = UIHostingController(rootView: developerOptionsView)
                 hostingController.view.backgroundColor = .settingsBackground
-                hostingController.title = NSLocalizedString("Developer Options", comment: "")
+                hostingController.title = NSLocalizedString("Opções do desenvolvedor", comment: "")
                 self.prepare(for: UIStoryboardSegue(identifier: "diagnostics", source: self, destination: hostingController), sender: nil)
             case .experimentalFeatures:
                 let experimentalFeaturesView = ExperimentalFeaturesView()
                 let hostingController = UIHostingController(rootView: experimentalFeaturesView)
                 hostingController.view.backgroundColor = .settingsBackground
-                hostingController.title = NSLocalizedString("Experimental Features", comment: "")
+                hostingController.title = NSLocalizedString("Recursos experimentais", comment: "")
                 self.prepare(for: UIStoryboardSegue(identifier: "diagnostics", source: self, destination: hostingController), sender: nil)
             }
             
             
-        // case .account, .patreon, .display, .instructions, .macDirtyCow: break
-        case .patreon, .display, .instructions: break
+        // case .account, .display, .instructions, .macDirtyCow: break
+        case .display, .instructions: break
         }
         
         
