@@ -1,0 +1,32 @@
+workflows:
+  junior-ipas-ios:
+    name: Junior IPAS iOS (IPA)
+    instance_type: mac_mini_m2
+    max_build_duration: 120
+    environment:
+      xcode: latest
+      vars:
+        CHANNEL: alpha
+        RELEASE_NAME: Alpha
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: staging
+          include: true
+          source: true
+    scripts:
+      - name: Submodules
+        script: |
+          git submodule update --init --recursive
+      - name: Install ldid and xcbeautify
+        script: |
+          brew install ldid xcbeautify
+      - name: Build fakesign IPA
+        script: |
+          python3 scripts/ci/workflow.py build
+          ls -lh JuniorIPAS.ipa
+    artifacts:
+      - JuniorIPAS.ipa
+      - SideStore.dSYMs.zip
+      - build/logs/*.log
