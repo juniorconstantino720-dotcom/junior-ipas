@@ -489,7 +489,7 @@
         <scene sceneID="KlD-j0-ROn">
             <objects>
                 <viewControllerPlaceholder storyboardName="Settings" id="p3d-dP-Swg" sceneMemberID="viewController">
-                    <tabBarItem key="tabBarItem" title="Settings" image="Settings" id="OZm-Le-7oJ"/>
+                    <tabBarItem key="tabBarItem" title="Configuração" image="Settings" id="OZm-Le-7oJ"/>
                 </viewControllerPlaceholder>
                 <placeholder placeholderIdentifier="IBFirstResponder" id="HgE-PD-dC2" userLabel="First Responder" sceneMemberID="firstResponder"/>
             </objects>
@@ -515,7 +515,7 @@
                             <outlet property="delegate" destination="3sa-FZ-PTg" id="9fB-sR-8Xt"/>
                         </connections>
                     </collectionView>
-                    <navigationItem key="navigationItem" title="Fontes" id="ZxL-Ws-lJO"/>
+                    <navigationItem key="navigationItem" title="Sources" id="ZxL-Ws-lJO"/>
                 </collectionViewController>
                 <placeholder placeholderIdentifier="IBFirstResponder" id="YS7-2X-joz" userLabel="First Responder" sceneMemberID="firstResponder"/>
             </objects>
@@ -882,7 +882,7 @@
         <scene sceneID="BV8-6J-nIv">
             <objects>
                 <navigationController automaticallyAdjustsScrollViewInsets="NO" id="kjR-gi-fgT" customClass="ForwardingNavigationController" customModule="SideStore" customModuleProvider="target" sceneMemberID="viewController">
-                    <tabBarItem key="tabBarItem" title="Fontes" image="News" id="fVN-ed-uO1"/>
+                    <tabBarItem key="tabBarItem" title="Sources" image="News" id="fVN-ed-uO1"/>
                     <toolbarItems/>
                     <navigationBar key="navigationBar" contentMode="scaleToFill" insetsLayoutMarginsFromSafeArea="NO" largeTitles="YES" id="525-jF-uDK" customClass="NavigationBar" customModule="SideStore" customModuleProvider="target">
                         <rect key="frame" x="0.0" y="20" width="375" height="96"/>
@@ -921,7 +921,7 @@
         <scene sceneID="Vzf-tb-LIH">
             <objects>
                 <viewControllerPlaceholder storyboardName="Sources" id="HCK-G6-KdY" sceneMemberID="viewController">
-                    <tabBarItem key="tabBarItem" title="Item" id="Q7y-bi-ncT"/>
+                    <tabBarItem key="tabBarItem" title="My Apps" id="Q7y-bi-ncT"/>
                 </viewControllerPlaceholder>
                 <placeholder placeholderIdentifier="IBFirstResponder" id="VTd-he-VYb" userLabel="First Responder" customClass="UIResponder" sceneMemberID="firstResponder"/>
             </objects>
