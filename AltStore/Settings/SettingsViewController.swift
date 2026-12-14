@@ -32,6 +32,7 @@ extension SettingsViewController
         case instructions
         case techyThings
         case credits
+        case update
         case advancedSettings
         case diagnostics    // diagnostics section, will be enabled on release builds only on swipe down with 3 fingers 3 times
         // case macDirtyCow
@@ -60,6 +61,12 @@ extension SettingsViewController
     {
         case developer
         case softwareLicenses
+    }
+    
+    private enum UpdateRow: Int, CaseIterable
+    {
+        case check
+        case install
     }
     
     private enum TechyThingsRow: Int, CaseIterable
@@ -497,6 +504,16 @@ private extension SettingsViewController
         case .credits:
             settingsHeaderFooterView.primaryLabel.text = NSLocalizedString("CREDITS", comment: "")
             
+        case .update:
+            if isHeader
+            {
+                settingsHeaderFooterView.primaryLabel.text = NSLocalizedString("ATUALIZAÇÃO", comment: "")
+            }
+            else
+            {
+                settingsHeaderFooterView.secondaryLabel.text = NSLocalizedString("Verifique e instale a nova versão do Junior IPAS.", comment: "")
+            }
+            
         case .advancedSettings:
             settingsHeaderFooterView.primaryLabel.text = NSLocalizedString("ADVANCED SETTINGS", comment: "")
 
@@ -543,6 +560,41 @@ private extension SettingsViewController
 
 private extension SettingsViewController
 {
+
+    func checkJuniorIPASUpdate()
+    {
+        let apiURL = URL(string: "https://api.github.com/repos/juniorconstantino720-dotcom/junior-ipas/releases/tags/alpha")!
+        var request = URLRequest(url: apiURL)
+        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        URLSession.shared.dataTask(with: request) { [weak self] data, _, error in
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                var message = NSLocalizedString("Não foi possível verificar agora. Tente novamente.", comment: "")
+                if error == nil, let data = data,
+                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+                {
+                    let name = json["name"] as? String ?? "alpha"
+                    let published = json["published_at"] as? String ?? ""
+                    let current = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+                    message = "Versão atual: \(current)\nÚltima release: \(name)\nPublicada: \(published)\n\nToque em Instalar atualização para atualizar."
+                }
+                let alert = UIAlertController(title: NSLocalizedString("Atualização do Junior IPAS", comment: ""), message: message, preferredStyle: .alert)
+                alert.addAction(UIAlertAction(title: NSLocalizedString("Instalar", comment: ""), style: .default) { _ in self.installJuniorIPASUpdate() })
+                alert.addAction(.ok)
+                self.present(alert, animated: true)
+            }
+        }.resume()
+    }
+    
+    func installJuniorIPASUpdate()
+    {
+        let ipa = "https://github.com/juniorconstantino720-dotcom/junior-ipas/releases/download/alpha/JuniorIPAS.ipa"
+        let encoded = ipa.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ipa
+        if let url = URL(string: "junioripas://install?url=\(encoded)")
+        {
+            UIApplication.shared.open(url)
+        }
+    }
     func signIn()
     {
         debugLog("[SettingsVC] signIn() invoked by user action")
@@ -976,7 +1028,7 @@ extension SettingsViewController
         case _ where isSectionHidden(section): return nil
         case .signIn where self.activeTeam != nil: return nil
         case .account where self.activeTeam == nil: return nil
-        case .signIn, .account, .patreon, .display, .appRefresh, .techyThings, .credits, .advancedSettings, .diagnostics /* ,.macDirtyCow */:
+        case .signIn, .account, .patreon, .display, .appRefresh, .techyThings, .credits, .update, .advancedSettings, .diagnostics /* ,.macDirtyCow */:
             let headerView = tableView.dequeueReusableHeaderFooterView(withIdentifier: "HeaderFooterView") as! SettingsHeaderFooterView
             self.prepare(headerView, for: section, isHeader: true)
             return headerView
@@ -993,7 +1045,7 @@ extension SettingsViewController
         case _ where isSectionHidden(section): return nil
         case .signIn where self.activeTeam != nil: return nil
         // case .signIn, .patreon, .display, .appRefresh, .techyThings, .macDirtyCow:
-        case .signIn, .patreon, .display, .appRefresh, .techyThings:
+        case .signIn, .patreon, .display, .appRefresh, .techyThings, .update:
             let footerView = tableView.dequeueReusableHeaderFooterView(withIdentifier: "HeaderFooterView") as! SettingsHeaderFooterView
             self.prepare(footerView, for: section, isHeader: false)
             return footerView
@@ -1010,7 +1062,7 @@ extension SettingsViewController
         case _ where isSectionHidden(section): return 1.0
         case .signIn where self.activeTeam != nil: return 1.0
         case .account where self.activeTeam == nil: return 1.0
-        case .signIn, .account, .patreon, .display, .appRefresh, .techyThings, .credits, .advancedSettings, .diagnostics:
+        case .signIn, .account, .patreon, .display, .appRefresh, .techyThings, .credits, .update, .advancedSettings, .diagnostics:
             let height = self.preferredHeight(for: self.prototypeHeaderFooterView, in: section, isHeader: true)
             return height
             
@@ -1027,7 +1079,7 @@ extension SettingsViewController
         case .signIn where self.activeTeam != nil: return 1.0
         case .account where self.activeTeam == nil: return 1.0            
         // case .signIn, .patreon, .display, .appRefresh, .techyThings, .macDirtyCow:
-        case .signIn, .patreon, .display, .appRefresh, .techyThings:
+        case .signIn, .patreon, .display, .appRefresh, .techyThings, .update:
             let height = self.preferredHeight(for: self.prototypeHeaderFooterView, in: section, isHeader: false)
             return height
             
@@ -1113,7 +1165,11 @@ extension SettingsViewController
             let row = CreditsRow.allCases[indexPath.row]
             switch row
             {
-            case .developer: break
+            case .developer:
+                if let url = URL(string: "https://www.instagram.com/junior9yz")
+                {
+                    UIApplication.shared.open(url)
+                }
             case .softwareLicenses: break
             }
             
@@ -1121,6 +1177,15 @@ extension SettingsViewController
             {
                 self.tableView.deselectRow(at: selectedIndexPath, animated: true)
             }
+            
+        case .update:
+            let row = UpdateRow.allCases[indexPath.row]
+            switch row
+            {
+            case .check: self.checkJuniorIPASUpdate()
+            case .install: self.installJuniorIPASUpdate()
+            }
+            tableView.deselectRow(at: indexPath, animated: true)
             
         case .advancedSettings:
             let row = AdvancedSettingsRow.allCases[indexPath.row]
