@@ -94,6 +94,20 @@ extension TabBarController
         
         self.selectedIndex = Tab.sources.rawValue
     }
+    
+    @objc func presentMyApps(_ sender: Any)
+    {
+        if let presentedViewController = self.presentedViewController
+        {
+            presentedViewController.dismiss(animated: true) {
+                self.presentMyApps(sender)
+            }
+            
+            return
+        }
+        
+        self.selectedIndex = Tab.myApps.rawValue
+    }
 }
 
 private extension TabBarController

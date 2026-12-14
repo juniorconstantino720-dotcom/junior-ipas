@@ -66,12 +66,33 @@ final class SourcesViewController: UICollectionViewController
         self.collectionView.allowsSelectionDuringEditing = false
         #if !os(tvOS)
         self.collectionView.alwaysBounceVertical = true
-        self.collectionView.refreshControl = UIRefreshControl(frame: .zero, primaryAction: UIAction { [weak self] _ in
-            AppManager.shared.updateAllSources { _ in
-                self?.collectionView.refreshControl?.endRefreshing()
-                self?.update()
+        let refreshControl = UIRefreshControl(frame: .zero, primaryAction: UIAction { [weak self] _ in
+            let startTime = Date()
+            AppManager.shared.updateAllSources { result in
+                guard let self else { return }
+                
+                let delay = max(0, 0.8 - Date().timeIntervalSince(startTime))
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                    self.collectionView.refreshControl?.endRefreshing()
+                }
+                self.update()
+                
+                if case .success = result
+                {
+                    let updateCount = (try? DatabaseManager.shared.viewContext.count(for: InstalledApp.supportedUpdatesFetchRequest())) ?? 0
+                    if updateCount > 0
+                    {
+                        let text = updateCount == 1 ? "1 atualização disponível" : "\(updateCount) atualizações disponíveis"
+                        let toastView = ToastView(text: text, detailText: "Toque para ver e baixar em My Apps.")
+                        toastView.addTarget(nil, action: #selector(TabBarController.presentMyApps), for: .touchUpInside)
+                        toastView.show(in: self)
+                    }
+                }
             }
         })
+        refreshControl.tintColor = .white
+        refreshControl.attributedTitle = NSAttributedString(string: "Atualizando fontes…", attributes: [.foregroundColor: UIColor.white])
+        self.collectionView.refreshControl = refreshControl
         #endif
         
         let backgroundView = UIView(frame: .zero)
@@ -438,7 +459,7 @@ private extension SourcesViewController
             // Show placeholder view
             
             self.placeholderView.isHidden = false
-            self.collectionView.alwaysBounceVertical = false
+            self.collectionView.alwaysBounceVertical = true
             
             self.setEditing(false, animated: true)
         }

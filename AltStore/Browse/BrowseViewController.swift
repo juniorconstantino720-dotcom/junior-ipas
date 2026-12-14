@@ -104,6 +104,8 @@ class BrowseViewController: UICollectionViewController
         let refreshControl = UIRefreshControl(frame: .zero, primaryAction: UIAction { [weak self] _ in
             self?.updateSources()
         })
+        refreshControl.tintColor = .white
+        refreshControl.attributedTitle = NSAttributedString(string: "Atualizando fontes…", attributes: [.foregroundColor: UIColor.white])
         self.collectionView.refreshControl = refreshControl
         #endif
         
@@ -302,10 +304,28 @@ private extension BrowseViewController
     
     func updateSources()
     {
+        let startTime = Date()
         AppManager.shared.updateAllSources { result in
-            #if !os(tvOS)
-            self.collectionView.refreshControl?.endRefreshing()
-            #endif
+            // Keep the spinner visible long enough to be seen, even on fast fetches.
+            let delay = max(0, 0.8 - Date().timeIntervalSince(startTime))
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                #if !os(tvOS)
+                self.collectionView.refreshControl?.endRefreshing()
+                #endif
+            }
+            
+            if case .success = result
+            {
+                let updateCount = (try? DatabaseManager.shared.viewContext.count(for: InstalledApp.supportedUpdatesFetchRequest())) ?? 0
+                if updateCount > 0
+                {
+                    let text = updateCount == 1 ? "1 atualização disponível" : "\(updateCount) atualizações disponíveis"
+                    let toastView = ToastView(text: text, detailText: "Toque para ver e baixar em My Apps.")
+                    toastView.addTarget(nil, action: #selector(TabBarController.presentMyApps), for: .touchUpInside)
+                    toastView.show(in: self)
+                }
+                return
+            }
             
             guard case .failure(let error) = result else { return }
             

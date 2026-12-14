@@ -113,7 +113,10 @@ class MyAppsViewController: UICollectionViewController
         self.collectionView.register(InstalledAppsCollectionHeaderView.self, forSupplementaryViewOfKind: UICollectionView.elementKindSectionHeader, withReuseIdentifier: "InactiveAppsHeader")
         
         #if !os(tvOS)
+        self.collectionView.alwaysBounceVertical = true
         let refreshControl = UIRefreshControl()
+        refreshControl.tintColor = .white
+        refreshControl.attributedTitle = NSAttributedString(string: "Procurando atualizações…", attributes: [.foregroundColor: UIColor.white])
         refreshControl.addTarget(self, action: #selector(MyAppsViewController.checkForUpdates(_:)), for: .primaryActionTriggered)
         self.collectionView.refreshControl = refreshControl
         #endif
@@ -1806,8 +1809,27 @@ private extension MyAppsViewController
     #if !os(tvOS)
     @objc func checkForUpdates(_ sender: UIRefreshControl)
     {
-        self.performCheckForUpdates {
-            sender.endRefreshing()
+        let startTime = Date()
+        self.performCheckForUpdates { [weak self] in
+            let delay = max(0, 0.8 - Date().timeIntervalSince(startTime))
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                sender.endRefreshing()
+                
+                guard let self else { return }
+                let updateCount = self.updatesDataSource.fetchedResultsController.fetchedObjects?.count ?? self.updatesDataSource.itemCount
+                if updateCount > 0
+                {
+                    // Show every available update with its download button.
+                    self.isUpdateSectionCollapsed = false
+                    self.updatesDataSource.liveFetchLimit = 0
+                    self.collectionView.reloadData()
+                    self.collectionView.layoutIfNeeded()
+                    self.collectionView.scrollToItem(at: IndexPath(item: 0, section: Section.updates.rawValue), at: .top, animated: true)
+                    
+                    let text = updateCount == 1 ? "1 atualização disponível" : "\(updateCount) atualizações disponíveis"
+                    ToastView(text: text, detailText: "Toque em Atualizar para baixar.").show(in: self)
+                }
+            }
         }
     }
     #else
@@ -1819,7 +1841,7 @@ private extension MyAppsViewController
     
     private func performCheckForUpdates(completion: (() -> Void)? = nil)
     {
-        guard !self.isCheckingForUpdates else { return }
+        guard !self.isCheckingForUpdates else { completion?(); return }
         self.isCheckingForUpdates = true
         
         Task.detached {
