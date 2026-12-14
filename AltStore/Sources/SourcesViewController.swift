@@ -50,7 +50,7 @@ final class SourcesViewController: UICollectionViewController
         #endif
 
         // Set title
-        navigationItem.title = "Sources"
+        navigationItem.title = "Fontes"
         navigationController?.navigationBar.layoutMargins.left = 20
         
         let layout = self.makeLayout()
@@ -64,6 +64,15 @@ final class SourcesViewController: UICollectionViewController
         self.collectionView.prefetchDataSource = self.dataSource
         self.dataSource.contentView = self.collectionView
         self.collectionView.allowsSelectionDuringEditing = false
+        #if !os(tvOS)
+        self.collectionView.alwaysBounceVertical = true
+        self.collectionView.refreshControl = UIRefreshControl(frame: .zero, primaryAction: UIAction { [weak self] _ in
+            AppManager.shared.updateAllSources { _ in
+                self?.collectionView.refreshControl?.endRefreshing()
+                self?.update()
+            }
+        })
+        #endif
         
         let backgroundView = UIView(frame: .zero)
         backgroundView.backgroundColor = .altBackground
@@ -72,7 +81,7 @@ final class SourcesViewController: UICollectionViewController
         self.placeholderView = PlaceholderView(frame: .zero)
         self.placeholderView.translatesAutoresizingMaskIntoConstraints = false
         self.placeholderView.textLabel.text = NSLocalizedString("Add More Sources!", comment: "")
-        self.placeholderView.detailTextLabel.text = NSLocalizedString("Sources determine what apps are available in SideStore. The more sources you add, the better your SideStore experience will be.\n\nDon’t know where to start? Try adding one of our Recommended Sources!", comment: "")
+        self.placeholderView.detailTextLabel.text = NSLocalizedString("As fontes determinam os apps disponíveis no Junior IPAS.", comment: "")
         self.placeholderView.detailTextLabel.textAlignment = .natural
         backgroundView.addSubview(self.placeholderView)
         

@@ -23,12 +23,12 @@ struct HealthCheckView: View {
                             Image(systemName: "checkmark.circle.fill")
                                 .font(.system(size: 44))
                                 .foregroundColor(.green)
-                            Text("SideStore Ready")
+                            Text("Junior IPAS pronto")
                                 .font(.title2)
                                 .fontWeight(.bold)
                             Text(viewModel.connectionMode == .localVPN
-                                 ? "All requirements met. Local device pairing & VPN tunnel active."
-                                 : "All requirements met. Local device pairing & Remote server connection active."
+                                 ? "Tudo certo. Pareamento local e túnel VPN ativos."
+                                 : "Tudo certo. Pareamento local e servidor remoto ativos."
                             )
                             .font(.subheadline)
                             .foregroundColor(.secondary)
@@ -37,7 +37,7 @@ struct HealthCheckView: View {
                             Image(systemName: "exclamationmark.triangle.fill")
                                 .font(.system(size: 44))
                                 .foregroundColor(.orange)
-                            Text("Action Required")
+                            Text("Ação necessária")
                                 .font(.title2)
                                 .fontWeight(.bold)
                             Text(err.localizedDescription)
@@ -46,7 +46,7 @@ struct HealthCheckView: View {
                                 .multilineTextAlignment(.center)
                         }
                     } else {
-                        ProgressView("Performing Diagnostic Check...")
+                        ProgressView("Verificando...")
                     }
                 }
                 .frame(maxWidth: .infinity)
@@ -54,17 +54,17 @@ struct HealthCheckView: View {
             }
             
             // Section 2: Core Dependencies
-            Section(header: Text("Core Requirements")) {
+            Section(header: Text("Requisitos principais")) {
                 DependencyRow(
-                    title: "Network Connectivity",
-                    subtitle: viewModel.networkSatisfied == nil ? "Unknown" : (viewModel.isWifiSatisfied ? "Wi-Fi Active" : "No Connection"),
+                    title: "Conexão de rede",
+                    subtitle: viewModel.networkSatisfied == nil ? "Desconhecido" : (viewModel.isWifiSatisfied ? "Wi-Fi ativo" : "Sem conexão"),
                     isSatisfied: viewModel.networkSatisfied
                 )
                 
                 if viewModel.connectionMode == .localVPN {
                     DependencyRow(
-                        title: "VPN Tunnel (utun)",
-                        subtitle: viewModel.vpnSatisfied == nil ? "Unknown" : (viewModel.isUTunAvailable ? "Connected" : "Disconnected"),
+                        title: "Túnel VPN (utun)",
+                        subtitle: viewModel.vpnSatisfied == nil ? "Desconhecido" : (viewModel.isUTunAvailable ? "Conectado" : "Desconectado"),
                         isSatisfied: viewModel.vpnSatisfied
                     )
                     
@@ -72,7 +72,7 @@ struct HealthCheckView: View {
                         if #available(iOS 26.4, *) {
                             DependencyRow(
                                 title: "IPSec/IKEv2 Tunnel",
-                                subtitle: viewModel.ipsecSatisfied == nil ? "Unknown" : (viewModel.isIKEv2IPSecAvailable ? "Connected" : "Disconnected"),
+                                subtitle: viewModel.ipsecSatisfied == nil ? "Desconhecido" : (viewModel.isIKEv2IPSecAvailable ? "Conectado" : "Desconectado"),
                                 isSatisfied: viewModel.ipsecSatisfied
                             )
                         }
@@ -80,34 +80,34 @@ struct HealthCheckView: View {
                 }
                 
                 DependencyRow(
-                    title: "Device Reachability (Ping)",
-                    subtitle: viewModel.pingSatisfied == nil ? "Unknown" : (viewModel.isPingSuccessful ? "Reachable" : "Unreachable"),
+                    title: "Aparelho acessível (ping)",
+                    subtitle: viewModel.pingSatisfied == nil ? "Desconhecido" : (viewModel.isPingSuccessful ? "Acessível" : "Inacessível"),
                     isSatisfied: viewModel.pingSatisfied
                 )
                 
                 DependencyRow(
-                    title: "Pairing file",
-                    subtitle: viewModel.isPairingFileVerified ? "Verified" : (viewModel.isPairingFileLoaded ? "Loaded (Connection down)" : "Unverified / Missing"),
+                    title: "Arquivo de pareamento",
+                    subtitle: viewModel.isPairingFileVerified ? "Verificado" : (viewModel.isPairingFileLoaded ? "Carregado (sem conexão)" : "Não verificado / ausente"),
                     isSatisfied: viewModel.pairingSatisfied
                 )
             }
             
             // Section 3: JIT Dependencies
-            Section(header: Text("JIT Requirements")) {
+            Section(header: Text("Requisitos JIT")) {
                 DependencyRow(
                     title: "Developer Disk Image (DDI)",
-                    subtitle: viewModel.isDDIMounted ? "Mounted" : "Not Mounted (JIT unavailable)",
+                    subtitle: viewModel.isDDIMounted ? "Montada" : "Não montada (JIT indisponível)",
                     isSatisfied: viewModel.ddiSatisfied,
                     isOptional: true
                 )
             }
             
             // Section 4: Connection Configuration
-            Section(header: Text("Connection Configuration")) {
+            Section(header: Text("Configuração de conexão")) {
                 HStack {
-                    Text("Connection Mode")
+                    Text("Modo de conexão")
                     Spacer()
-                    Text(viewModel.connectionMode == .localVPN ? "Local VPN" : "Remote Server")
+                    Text(viewModel.connectionMode == .localVPN ? "Local VPN" : "Servidor remoto")
                         .foregroundColor(.secondary)
                 }
                 
@@ -118,11 +118,11 @@ struct HealthCheckView: View {
                     HStack {
                         Text("Override Status")
                         Spacer()
-                        Text(viewModel.overrideTunnelPeerEffective ? "Active" : "Inactive")
+                        Text(viewModel.overrideTunnelPeerEffective ? "Ativo" : "Inativo")
                             .foregroundColor(viewModel.overrideTunnelPeerEffective ? .green : .secondary)
                     }
                     HStack {
-                        Text("Active Protocol")
+                        Text("Protocolo ativo")
                         Spacer()
                         Text(viewModel.activeProtocol)
                             .foregroundColor(.secondary)
@@ -130,7 +130,7 @@ struct HealthCheckView: View {
                 } else {
                     ConfigRow(label: "Remote Endpoint IP", value: viewModel.remoteServerIp.isEmpty ? nil : viewModel.remoteServerIp)
                     HStack {
-                        Text("Active Protocol")
+                        Text("Protocolo ativo")
                         Spacer()
                         Text(viewModel.activeProtocol)
                             .foregroundColor(.secondary)
@@ -139,9 +139,9 @@ struct HealthCheckView: View {
             }
             
             // Section 4: All Active Interfaces
-            Section(header: Text("Active Network Interfaces")) {
+            Section(header: Text("Interfaces de rede ativas")) {
                 if viewModel.availableInterfaces.isEmpty {
-                    Text("No active interfaces scanned.")
+                    Text("Nenhuma interface ativa.")
                         .foregroundColor(.secondary)
                         .italic()
                 } else {
@@ -162,7 +162,7 @@ struct HealthCheckView: View {
                 }
             }
         }
-        .navigationTitle("Health Check")
+        .navigationTitle("Verificação de saúde")
         #if !os(tvOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
