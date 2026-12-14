@@ -31,7 +31,6 @@ extension SettingsViewController
         case instructions
         case techyThings
         case credits
-        case update
         case advancedSettings
         case diagnostics    // diagnostics section, will be enabled on release builds only on swipe down with 3 fingers 3 times
         // case macDirtyCow
@@ -62,12 +61,6 @@ extension SettingsViewController
         case softwareLicenses
     }
     
-    private enum UpdateRow: Int, CaseIterable
-    {
-        case check
-        case install
-    }
-    
     private enum TechyThingsRow: Int, CaseIterable
     {
         case healthCheck
@@ -77,7 +70,9 @@ extension SettingsViewController
     }
     private enum AdvancedSettingsRow: Int, CaseIterable
     {
-        case sendFeedback           // row 0 - Send Feedback
+        case checkUpdate            // row 0 - Verificar atualizacao Junior IPAS
+        case installUpdate          // row 1 - Instalar atualizacao Junior IPAS
+        case sendFeedback           // row 2 - Send Feedback
         case refreshAttempts        // row 1 - View Refresh Attempts
         case refreshSideJITServer   // row 2 - SideJITServer
         case pairingFileManagement  // row 3 - Pairing File Management
@@ -91,7 +86,7 @@ extension SettingsViewController
         case userCustomizations     // row 11 - User Customizations
 
         static var allCases: [AdvancedSettingsRow] {
-            var rows: [AdvancedSettingsRow] = [.sendFeedback, .refreshAttempts, .refreshSideJITServer, .pairingFileManagement, .anisetteServers]
+            var rows: [AdvancedSettingsRow] = [.checkUpdate, .installUpdate, .sendFeedback, .refreshAttempts, .refreshSideJITServer, .pairingFileManagement, .anisetteServers]
             rows.append(contentsOf: [
                 .connectionConfig,
                 .networkDiscovery,
@@ -474,16 +469,6 @@ private extension SettingsViewController
             
         case .credits:
             settingsHeaderFooterView.primaryLabel.text = NSLocalizedString("CRÉDITOS", comment: "")
-            
-        case .update:
-            if isHeader
-            {
-                settingsHeaderFooterView.primaryLabel.text = NSLocalizedString("ATUALIZAÇÃO", comment: "")
-            }
-            else
-            {
-                settingsHeaderFooterView.secondaryLabel.text = NSLocalizedString("Verifique e instale a nova versão do Junior IPAS.", comment: "")
-            }
             
         case .advancedSettings:
             settingsHeaderFooterView.primaryLabel.text = NSLocalizedString("CONFIGURAÇÕES AVANÇADAS", comment: "")
@@ -927,7 +912,7 @@ extension SettingsViewController
         case _ where isSectionHidden(section): return nil
         case .signIn where self.activeTeam != nil: return nil
         case .account where self.activeTeam == nil: return nil
-        case .signIn, .account, .display, .appRefresh, .techyThings, .credits, .update, .advancedSettings, .diagnostics /* ,.macDirtyCow */:
+        case .signIn, .account, .display, .appRefresh, .techyThings, .credits, .advancedSettings, .diagnostics /* ,.macDirtyCow */:
             let headerView = tableView.dequeueReusableHeaderFooterView(withIdentifier: "HeaderFooterView") as! SettingsHeaderFooterView
             self.prepare(headerView, for: section, isHeader: true)
             return headerView
@@ -944,7 +929,7 @@ extension SettingsViewController
         case _ where isSectionHidden(section): return nil
         case .signIn where self.activeTeam != nil: return nil
         // case .signIn, .display, .appRefresh, .techyThings, .macDirtyCow:
-        case .signIn, .display, .appRefresh, .techyThings, .update:
+        case .signIn, .display, .appRefresh, .techyThings:
             let footerView = tableView.dequeueReusableHeaderFooterView(withIdentifier: "HeaderFooterView") as! SettingsHeaderFooterView
             self.prepare(footerView, for: section, isHeader: false)
             return footerView
@@ -961,7 +946,7 @@ extension SettingsViewController
         case _ where isSectionHidden(section): return 1.0
         case .signIn where self.activeTeam != nil: return 1.0
         case .account where self.activeTeam == nil: return 1.0
-        case .signIn, .account, .display, .appRefresh, .techyThings, .credits, .update, .advancedSettings, .diagnostics:
+        case .signIn, .account, .display, .appRefresh, .techyThings, .credits, .advancedSettings, .diagnostics:
             let height = self.preferredHeight(for: self.prototypeHeaderFooterView, in: section, isHeader: true)
             return height
             
@@ -978,7 +963,7 @@ extension SettingsViewController
         case .signIn where self.activeTeam != nil: return 1.0
         case .account where self.activeTeam == nil: return 1.0            
         // case .signIn, .display, .appRefresh, .techyThings, .macDirtyCow:
-        case .signIn, .display, .appRefresh, .techyThings, .update:
+        case .signIn, .display, .appRefresh, .techyThings:
             let height = self.preferredHeight(for: self.prototypeHeaderFooterView, in: section, isHeader: false)
             return height
             
@@ -1097,19 +1082,16 @@ extension SettingsViewController
                 self.tableView.deselectRow(at: selectedIndexPath, animated: true)
             }
             
-        case .update:
-            let row = UpdateRow.allCases[indexPath.row]
-            switch row
-            {
-            case .check: self.checkJuniorIPASUpdate()
-            case .install: self.installJuniorIPASUpdate()
-            }
-            tableView.deselectRow(at: indexPath, animated: true)
-            
         case .advancedSettings:
             let row = AdvancedSettingsRow.allCases[indexPath.row]
             switch row
             {
+            case .checkUpdate:
+                self.checkJuniorIPASUpdate()
+                tableView.deselectRow(at: indexPath, animated: true)
+            case .installUpdate:
+                self.installJuniorIPASUpdate()
+                tableView.deselectRow(at: indexPath, animated: true)
             case .sendFeedback:
                 let alertController = UIAlertController(title: "Enviar feedback", message: "Fale com o desenvolvedor no Instagram:", preferredStyle: .actionSheet)
                 alertController.addAction(UIAlertAction(title: "Instagram @junior9yz", style: .default) { _ in
