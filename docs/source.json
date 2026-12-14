@@ -19,6 +19,15 @@
       "versions": [
         {
           "version": "0.7.0",
+          "buildVersion": "0714",
+          "date": "2026-12-14T06:00:47Z",
+          "localizedDescription": "Atualizacao do Junior IPAS",
+          "downloadURL": "https://github.com/juniorconstantino720-dotcom/junior-ipas/releases/download/alpha/JuniorIPAS.ipa",
+          "size": 17678153,
+          "minOSVersion": "15.0"
+        },
+        {
+          "version": "0.7.0",
           "buildVersion": "0713",
           "date": "2026-12-14T05:48:25Z",
           "localizedDescription": "Atualizacao do Junior IPAS",
@@ -36,10 +45,10 @@
         }
       ],
       "version": "0.7.0",
-      "versionDate": "2026-12-14T05:48:25Z",
+      "versionDate": "2026-12-14T06:00:47Z",
       "versionDescription": "Atualizacao do Junior IPAS",
       "downloadURL": "https://github.com/juniorconstantino720-dotcom/junior-ipas/releases/download/alpha/JuniorIPAS.ipa",
-      "size": 17678158
+      "size": 17678153
     }
   ],
   "news": [
