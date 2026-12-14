@@ -13,6 +13,11 @@ import SafariServices
 
 public extension UIViewController {
     func openWebURL(_ url: URL, preferredTintColor: UIColor? = nil, animated: Bool = true, completion: (() -> Void)? = nil) {
+        // Deep links (ex.: junioripas://source?url=...) abrem no app, nao no Safari.
+        if let scheme = url.scheme?.lowercased(), scheme != "http", scheme != "https" {
+            UIApplication.shared.open(url, options: [:]) { _ in completion?() }
+            return
+        }
         #if !os(tvOS)
         let webVC = self.makeWebViewController(for: url, preferredTintColor: preferredTintColor)
         self.present(webVC, animated: animated, completion: completion)
@@ -25,6 +30,14 @@ public extension UIViewController {
 
     func makeWebViewController(for url: URL, preferredTintColor: UIColor? = nil) -> UIViewController {
         #if !os(tvOS)
+        // SFSafariViewController so aceita http/https.
+        if let scheme = url.scheme?.lowercased(), scheme != "http", scheme != "https" {
+            let fallbackVC = UIViewController()
+            Task { @MainActor in
+                UIApplication.shared.open(url, options: [:], completionHandler: nil)
+            }
+            return fallbackVC
+        }
         let safariViewController = SFSafariViewController(url: url)
         if let preferredTintColor {
             safariViewController.preferredControlTintColor = preferredTintColor
