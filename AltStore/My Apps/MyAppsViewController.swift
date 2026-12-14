@@ -49,7 +49,7 @@ class MyAppsViewController: UICollectionViewController
     private var sideloadingProgressView: UIProgressView!
     
     // State
-    private var isUpdateSectionCollapsed = true
+    private var isUpdateSectionCollapsed = false
     private var expandedAppUpdates = Set<String>()
     private var isRefreshingAllApps = false
     private var refreshGroup: RefreshGroup?
@@ -178,6 +178,20 @@ class MyAppsViewController: UICollectionViewController
         self.collectionView.reloadData()
         
         self.update()
+        
+        // Atualizações aparecem direto em My Apps ao abrir a aba.
+        self.performCheckForUpdates { [weak self] in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                if self.updatesDataSource.itemCount > 0
+                {
+                    self.isUpdateSectionCollapsed = false
+                    self.updatesDataSource.liveFetchLimit = 0
+                    self.collectionView.reloadData()
+                }
+                self.update()
+            }
+        }
         
         self.fetchAppIDs()
         
@@ -376,7 +390,7 @@ private extension MyAppsViewController
         fetchRequest.returnsObjectsAsFaults = false
         
         let dataSource = FetchedResultsCollectionViewPrefetchingDataSource<InstalledApp, UIImage>(fetchRequest: fetchRequest, managedObjectContext: DatabaseManager.shared.viewContext)
-        dataSource.liveFetchLimit = maximumCollapsedUpdatesCount
+        dataSource.liveFetchLimit = 0
         dataSource.cellIdentifierHandler = { _ in "UpdateCell" }
         dataSource.cellConfigurationHandler = { [weak self] (cell, installedApp, indexPath) in
             guard let self = self else { return }
@@ -1839,7 +1853,7 @@ private extension MyAppsViewController
     }
     #endif
     
-    private func performCheckForUpdates(completion: (() -> Void)? = nil)
+    func performCheckForUpdates(completion: (() -> Void)? = nil)
     {
         guard !self.isCheckingForUpdates else { completion?(); return }
         self.isCheckingForUpdates = true
