@@ -107,16 +107,16 @@ struct HealthCheckView: View {
                 HStack {
                     Text("Modo de conexão")
                     Spacer()
-                    Text(viewModel.connectionMode == .localVPN ? "Local VPN" : "Servidor remoto")
+                    Text(viewModel.connectionMode == .localVPN ? "VPN local" : "Servidor remoto")
                         .foregroundColor(.secondary)
                 }
                 
                 if viewModel.connectionMode == .localVPN {
-                    ConfigRow(label: "Tunnel Iface IP", value: viewModel.tunnelIfaceIp)
-                    ConfigRow(label: "Tunnel Peer IP", value: viewModel.tunnelPeerIp)
-                    ConfigRow(label: "Override Peer IP", value: viewModel.overrideTunnelPeerIp.isEmpty ? nil : viewModel.overrideTunnelPeerIp)
+                    ConfigRow(label: "IP da interface do túnel", value: viewModel.tunnelIfaceIp)
+                    ConfigRow(label: "IP do aparelho no túnel", value: viewModel.tunnelPeerIp)
+                    ConfigRow(label: "IP manual do aparelho", value: viewModel.overrideTunnelPeerIp.isEmpty ? nil : viewModel.overrideTunnelPeerIp)
                     HStack {
-                        Text("Override Status")
+                        Text("IP manual")
                         Spacer()
                         Text(viewModel.overrideTunnelPeerEffective ? "Ativo" : "Inativo")
                             .foregroundColor(viewModel.overrideTunnelPeerEffective ? .green : .secondary)
@@ -128,7 +128,7 @@ struct HealthCheckView: View {
                             .foregroundColor(.secondary)
                     }
                 } else {
-                    ConfigRow(label: "Remote Endpoint IP", value: viewModel.remoteServerIp.isEmpty ? nil : viewModel.remoteServerIp)
+                    ConfigRow(label: "IP do servidor remoto", value: viewModel.remoteServerIp.isEmpty ? nil : viewModel.remoteServerIp)
                     HStack {
                         Text("Protocolo ativo")
                         Spacer()
@@ -219,7 +219,7 @@ struct ConfigRow: View {
         HStack {
             Text(label)
             Spacer()
-            Text(value ?? "N/A")
+            Text(value ?? "N/D")
                 .foregroundColor(.secondary)
         }
     }
@@ -253,7 +253,7 @@ struct InterfaceRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                Text("Iface:")
+                Text("Rede:")
                     .font(.caption)
                     .foregroundColor(.secondary)
                     .frame(width: 36, alignment: .leading)

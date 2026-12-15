@@ -176,9 +176,17 @@ class MyAppsViewController: UICollectionViewController
         }
         
         self.collectionView.reloadData()
-        
+
         self.update()
-        
+
+        // Recheca o ponto de status toda vez que a aba aparece (antes so na
+        // abertura): se a VPN ligou depois, reinicia o minimuxer e atualiza.
+        Task { [weak self] in
+            _ = await AppBootManager.shared.restartMinimuxerIfNeeded()
+            let status = await isMinimuxerReady()
+            self?.updateStatusDot(isReady: status.isSuccess)
+        }
+
         // Atualizações aparecem direto em My Apps ao abrir a aba.
         self.performCheckForUpdates { [weak self] in
             DispatchQueue.main.async {
@@ -369,12 +377,12 @@ private extension MyAppsViewController
             
             if !self.unsupportedUpdates.isEmpty
             {
-                cell.textLabel.text = NSLocalizedString("Unsupported Updates Available", comment: "")
+                cell.textLabel.text = NSLocalizedString("Atualizações não suportadas disponíveis", comment: "")
                 cell.button.isHidden = false
             }
             else
             {
-                cell.textLabel.text = NSLocalizedString("No Updates Available", comment: "")
+                cell.textLabel.text = NSLocalizedString("Sem atualizações", comment: "")
                 cell.button.isHidden = true
             }
         }
@@ -525,7 +533,7 @@ private extension MyAppsViewController
             let currentDate = Date()
             let isExpired = currentDate > installedApp.expirationDate
             cell.bannerView.buttonLabel.isHidden = isExpired || installedApp.certificateStatus == .revoked
-            cell.bannerView.buttonLabel.text = NSLocalizedString("Expires in", comment: "")
+            cell.bannerView.buttonLabel.text = NSLocalizedString("Expira em", comment: "")
             
             cell.bannerView.button.removeTarget(self, action: nil, for: .primaryActionTriggered)
             cell.bannerView.button.addTarget(self, action: #selector(MyAppsViewController.refreshApp(_:)), for: .primaryActionTriggered)
@@ -1918,7 +1926,7 @@ private extension MyAppsViewController
             {
                 debugLog("\(error)")
                 await MainActor.run {
-                    let toastView = ToastView(error: error.withLocalizedTitle(NSLocalizedString("Unable to Check for Updates", comment: "")))
+                    let toastView = ToastView(error: error.withLocalizedTitle(NSLocalizedString("Não foi possível verificar atualizações", comment: "")))
                     toastView.addTarget(nil, action: #selector(TabBarController.presentSources), for: .touchUpInside)
                     toastView.show(in: self)
                 }
@@ -2013,7 +2021,7 @@ extension MyAppsViewController
                 
                 headerView.button.isIndicatingActivity = false
                 headerView.button.activityIndicatorView.color = .altPrimary
-                headerView.button.setTitle(NSLocalizedString("Refresh All", comment: ""), for: .normal)
+                headerView.button.setTitle(NSLocalizedString("Renovar tudo", comment: ""), for: .normal)
                 headerView.button.addTarget(self, action: #selector(MyAppsViewController.refreshAllApps(_:)), for: .primaryActionTriggered)
                 
                 headerView.button.layoutIfNeeded()

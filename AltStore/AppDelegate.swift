@@ -240,6 +240,11 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         Task.detached {
             await AppManager.shared.reconcileInstalledApps()
         }
+        // Se o LocalDevVPN/Wi-Fi foram ligados com o app em segundo plano,
+        // o minimuxer precisa subir de novo (senao fica vermelho/ConnectionReset).
+        Task.detached {
+            _ = await AppBootManager.shared.restartMinimuxerIfNeeded()
+        }
     }
 
     func applicationDidBecomeActive(_ application: UIApplication)

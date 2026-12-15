@@ -51,11 +51,11 @@ public enum OperationError: LocalizedError, CustomNSError, Sendable, Equatable {
         case .noInstalledApps:
             return "There are no active sideloaded apps to refresh."
         case .noSources:
-            return "There are no SideStore sources."
+            return "Não há fontes no Junior IPAS."
         case .notAuthenticated:
-            return "You are not signed in."
+            return "Você não está conectado com seu Apple ID."
         case .timedOut:
-            return "The operation timed out."
+            return "A operação demorou demais e foi cancelada."
         case .unableToConnectSideJIT:
             return "Unable to connect to SideJITServer. Please check that you are on the same Wi-Fi of and your Firewall has been set correctly on your server."
         case .unableToRespondSideJITDevice:
@@ -78,19 +78,19 @@ public enum OperationError: LocalizedError, CustomNSError, Sendable, Equatable {
         case .invalidApp(let reason):
             return "The app is in an invalid format: \(reason)"
         case .invalidPairingFile(let reason):
-            return "The current pairing file is invalid. Reason: \(reason)\n\nPlease make sure to input a valid pairing file! If the issue persists, replace your pairing with iloader or idevice_pair."
+            return "O arquivo de pareamento atual é inválido. Motivo: \(reason)\n\nImporte um arquivo de pareamento válido em Configurações avançadas. Se continuar, gere um novo pareamento."
         case .invalidParameters(let msg):
             return "Invalid parameters: \n\(msg)"
         case .invalidResponse(let reason):
             return "Invalid server response: \(reason)"
         case .invalidVPN(let reason):
-            return "VPN Connection Error:\n\(reason)\n\nPlease make sure LocalDevVPN is connected and running properly."
+            return "Erro de conexão VPN:\n\(reason)\n\nDeixe o Wi-Fi ligado e o LocalDevVPN conectado, depois toque em Testar e reconectar em Configuração de conexão."
         case .minimuxerNotStarted(let reason):
-            return "Minimuxer has not been started yet: \(reason)\n\nPlease complete pairing or start minimuxer before performing operations."
+            return "A conexão com o aparelho ainda não iniciou: \(reason)\n\nConfira o pareamento, o Wi-Fi e o LocalDevVPN, e use Testar e reconectar em Configuração de conexão."
         case .missingAppBundle(let reason):
             return "The app bundle could not be found: \(reason)"
         case .missingAppGroup(let name):
-            return "SideStore's shared app group “\(name)” could not be accessed."
+            return "Não foi possível acessar o grupo compartilhado “\(name)” do Junior IPAS."
         case .missingInfoPlist(let reason):
             return "The app's Info.plist could not be found: \(reason)"
         case .missingProvisioningProfile(let reason):
@@ -98,23 +98,23 @@ public enum OperationError: LocalizedError, CustomNSError, Sendable, Equatable {
         case .missingUpdate(let appName):
             return "No supported update could be found for “\(appName)”."
         case .noConnection(let reason):
-            return "Network Connection Error:\n\(reason)\n\nPlease connect to Wi-Fi before attempting further operations."
+            return "Erro de rede:\n\(reason)\n\nConecte no Wi-Fi (dados móveis sozinhos não bastam) e tente de novo."
         case .noDevice(let reason):
-            return "SideStore is unable to reach the device endpoint:\n\(reason)\n\nPlease check your Connection Configuration in Settings."
+            return "O Junior IPAS não conseguiu falar com o aparelho:\n\(reason)\n\nConfira Wi-Fi + LocalDevVPN e toque em Testar e reconectar em Configurações → Configuração de conexão."
         case .noVPN(let reason):
-            return "VPN Connection Error:\n\(reason)\n\nPlease make sure LocalDevVPN is connected and running properly."
+            return "Erro de conexão VPN:\n\(reason)\n\nDeixe o Wi-Fi ligado e o LocalDevVPN conectado, depois toque em Testar e reconectar em Configuração de conexão."
         case .notReachable(let reason):
-            return reason.isEmpty ? "Device is not reachable at the specified IP or Endpoint." : reason
+            return reason.isEmpty ? "Aparelho inacessível no IP/endereço configurado. Confira Wi-Fi + LocalDevVPN e use Testar e reconectar." : reason
         case .openAppFailed(let name):
-            return "SideStore was denied permission to launch \(name)."
+            return "O Junior IPAS não teve permissão para abrir \(name)."
         case .pairingNotComplete(let reason):
-            return "Pairing Required: \(reason)\n\nWithout a valid pairing file, SideStore operations cannot connect to your device. Please pair your device or import a valid pairing file."
+            return "Pareamento necessário: \(reason)\n\nSem um arquivo de pareamento válido, o Junior IPAS não conecta no aparelho. Importe um pareamento válido em Configurações avançadas."
         case .pledgeInactive(let appName):
             return "Your pledge is no longer active. Please renew it to continue using \(appName) normally."
         case .SideJITIssue(let error):
             return "An error occurred while using SideJIT: \(error)"
         case .unknownUDID(let reason):
-            return "SideStore could not determine this device's UDID: \(reason)\n\nPlease replace your pairing using iloader or idevice_pair."
+            return "O Junior IPAS não conseguiu identificar o aparelho (UDID): \(reason)\n\nConfira Wi-Fi + LocalDevVPN, use Testar e reconectar e, se continuar, importe um novo arquivo de pareamento."
         }
     }
 
@@ -129,11 +129,11 @@ public enum OperationError: LocalizedError, CustomNSError, Sendable, Equatable {
     public var recoverySuggestion: String? {
         switch self {
         case .invalidPairingFile:
-            return NSLocalizedString("Import a valid mobiledevicepairing file.", comment: "")
+            return NSLocalizedString("Importe um arquivo de pareamento válido.", comment: "")
         case .invalidVPN, .noVPN:
-            return NSLocalizedString("Make sure LocalDevVPN is connected and running!", comment: "")
+            return NSLocalizedString("Deixe o Wi-Fi ligado e o LocalDevVPN conectado.", comment: "")
         case .noConnection:
-            return NSLocalizedString("Connect to a Wi-Fi network, Bridge or a Wired network connection!", comment: "")
+            return NSLocalizedString("Conecte em uma rede Wi-Fi.", comment: "")
         default:
             return nil
         }

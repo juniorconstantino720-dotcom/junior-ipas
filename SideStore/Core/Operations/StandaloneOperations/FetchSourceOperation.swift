@@ -69,6 +69,10 @@ final class FetchSourceOperation: BaseStandaloneOperation<StandaloneOperationCon
         var request = URLRequest(url: self.sourceURL)
         request.cachePolicy = .reloadIgnoringLocalCacheData     // don't use local caching
         request.timeoutInterval = AppConstants.Sources.fetchTimeout
+        // Evita CDN (GitHub Pages) entregar source antiga em cache,
+        // o que fazia update novo nao aparecer (ex.: preso na build anterior).
+        request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+        request.setValue("no-cache", forHTTPHeaderField: "Pragma")
 
         let (data, response) = try await self.fetchSourceData(with: request)
         
@@ -93,6 +97,16 @@ final class FetchSourceOperation: BaseStandaloneOperation<StandaloneOperationCon
     }
     
     private func fetchSourceData(with request: URLRequest) async throws -> (Data, URLResponse) {
+        do {
+            return try await fetchSourceDataOnce(with: request)
+        } catch let error as URLError where error.code == .timedOut || error.code == .networkConnectionLost || error.code == .cannotConnectToHost {
+            // Uma segunda tentativa: com VPN/celular a primeira costuma estourar.
+            debugLog("[FetchSourceOperation] Retrying source fetch after \(error.code.rawValue)")
+            return try await fetchSourceDataOnce(with: request)
+        }
+    }
+
+    private func fetchSourceDataOnce(with request: URLRequest) async throws -> (Data, URLResponse) {
         try await withCheckedThrowingContinuation { continuation in
             let dataTask = self.session.dataTask(with: request) { (data, response, error) in
                 if let error = error {

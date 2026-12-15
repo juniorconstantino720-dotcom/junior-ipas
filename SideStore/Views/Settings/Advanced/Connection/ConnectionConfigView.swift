@@ -14,8 +14,8 @@ import Darwin
 private typealias SButton = SwiftUI.Button
 
 enum ActiveState: String {
-    case yes = "Yes"
-    case no = "No"
+    case yes = "Sim"
+    case no = "Não"
 }
 
 struct AnimatedCheckmarkView: View {
@@ -66,6 +66,9 @@ struct ConnectionConfigView: View {
     @State private var alwaysShowWireGuardConfig: Bool = UserDefaults.standard.alwaysShowWireGuardConfig
     @State private var acceptIPv6ConnectionConfig: Bool = UserDefaults.standard.acceptIPv6ConnectionConfig
     @State private var showConfirmDialog = false
+    @State private var isTestingConnection = false
+    @State private var testResultMessage: String?
+    @State private var showTestResultAlert = false
     @State private var validationError: String?
     @State private var showValidationErrorAlert = false
 
@@ -73,22 +76,41 @@ struct ConnectionConfigView: View {
         ZStack {
             List {
                 Section {
-                    Toggle("Use Local VPN", isOn: $draftUseLocalVPN)
+                    Toggle("Usar VPN local", isOn: $draftUseLocalVPN)
+                } footer: {
+                    Text("Para instalar e renovar apps, deixe o Wi-Fi ligado e o LocalDevVPN conectado. O ponto vermelho em My Apps significa que a conexão com o aparelho ainda não está pronta (não é atualização pendente).")
+                }
+
+                Section {
+                    SButton {
+                        Task { await testAndReconnect() }
+                    } label: {
+                        HStack {
+                            Text(isTestingConnection ? "Testando conexão…" : "Testar e reconectar")
+                            Spacer()
+                            if isTestingConnection {
+                                ProgressView()
+                            }
+                        }
+                    }
+                    .disabled(isTestingConnection)
+                } footer: {
+                    Text("Salva esta configuração, procura de novo a porta do pareamento e reinicia a conexão com o aparelho. Use se der erro de VPN (ex.: ConnectionReset) mesmo com a VPN ligada.")
                 }
 
                 if draftUseLocalVPN {
-                    Section(header: Text("Auto Discovered from network")) {
+                    Section(header: Text("Detectado automaticamente na rede")) {
                         Group {
-                            networkConfigRow(label: "Tunnel IP", text: Binding<String?>(get: { config.formattedTunnelIface }, set: { _ in }), editable: false)
-                            networkConfigRow(label: "Device IP", text: Binding<String?>(get: { config.formattedTunnelPeer }, set: { _ in }), editable: false)
+                            networkConfigRow(label: "IP do túnel", text: Binding<String?>(get: { config.formattedTunnelIface }, set: { _ in }), editable: false)
+                            networkConfigRow(label: "IP do aparelho", text: Binding<String?>(get: { config.formattedTunnelPeer }, set: { _ in }), editable: false)
                             if minimuxer.gateway.pairingFileType == .rppairing {
-                                networkConfigRow(label: "RemotePair Port", text: Binding<String?>(get: { String(remotePairingPortCache) }, set: { _ in }), editable: false)
+                                networkConfigRow(label: "Porta RemotePair", text: Binding<String?>(get: { String(remotePairingPortCache) }, set: { _ in }), editable: false)
                             }
                             if config.overrideTunnelPeerIp.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                                 let hasDiscoveredPeer = config.tunnelPeerIp != nil && !config.tunnelPeerIp!.isEmpty
                                 networkConfigRow(
-                                    label: "Reachable",
-                                    text: Binding<String?>(get: { hasDiscoveredPeer ? config.tunnelPeerActive.rawValue : "N/A" }, set: { _ in }),
+                                    label: "Acessível",
+                                    text: Binding<String?>(get: { hasDiscoveredPeer ? config.tunnelPeerActive.rawValue : "N/D" }, set: { _ in }),
                                     editable: false,
                                     textColor: hasDiscoveredPeer ? (config.tunnelPeerActive == .yes ? .green : .red) : .gray
                                 )
@@ -98,13 +120,13 @@ struct ConnectionConfigView: View {
                     
                     Section {
                         networkConfigRow(
-                            label: "Device IP",
+                            label: "IP do aparelho",
                             text: Binding<String?>(get: { draftOverrideTunnelPeerIp }, set: { draftOverrideTunnelPeerIp = $0 ?? "" }),
                             editable: true
                         )
                         if minimuxer.gateway.pairingFileType == .rppairing {
                             networkConfigRow(
-                                label: "RemotePair Port",
+                                label: "Porta RemotePair",
                                 text: Binding<String?>(get: { draftRemotePairingPortOverride }, set: { draftRemotePairingPortOverride = $0 ?? "" }),
                                 editable: true,
                                 isPort: true
@@ -112,47 +134,47 @@ struct ConnectionConfigView: View {
                         }
                         if !config.overrideTunnelPeerIp.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                             networkConfigRow(
-                                label: "Active",
+                                label: "Ativo",
                                 text: Binding<String?>(get: { config.overrideTunnelPeerActive.rawValue }, set: { _ in }),
                                 editable: false,
                                 textColor: config.overrideTunnelPeerActive == .yes ? .green : .red
                             )
                         }
                     } header: {
-                        Text("User Configuration")
+                        Text("Configuração do usuário")
                     } footer: {
                         HStack(alignment: .top, spacing: 0) {
-                            Text("Note: ")
-                            Text("'Device IP' and 'RemotePair Port' are optional and if specified should match exactly as in the target VPN's config or Leave empty to prefer auto-discovery/default port \(String(AppConstants.Minimuxer.remotePairingPort)).")
+                            Text("Obs.: ")
+                            Text("'IP do aparelho' e 'Porta RemotePair' são opcionais. Se preencher, devem ser exatamente os da configuração da VPN. Deixe vazio para usar a detecção automática/porta padrão \(String(AppConstants.Minimuxer.remotePairingPort)).")
                         }
                     }
                 } else {
                     Section {
                         networkConfigRow(
-                            label: "Device IP",
+                            label: "IP do aparelho",
                             text: Binding<String?>(get: { draftRemoteServerIp }, set: { draftRemoteServerIp = $0 ?? "" }),
                             editable: true
                         )
                         if minimuxer.gateway.pairingFileType == .rppairing {
                             networkConfigRow(
-                                label: "RemotePair Port",
+                                label: "Porta RemotePair",
                                 text: Binding<String?>(get: { draftRemotePairingPortOverride }, set: { draftRemotePairingPortOverride = $0 ?? "" }),
                                 editable: true,
                                 isPort: true
                             )
                         }
                         networkConfigRow(
-                            label: "Reachable",
+                            label: "Acessível",
                             text: Binding<String?>(get: { config.remoteActive.rawValue }, set: { _ in }),
                             editable: false,
                             textColor: config.remoteActive == .yes ? .green : .red
                         )
                     } header: {
-                        Text("Remote Endpoint")
+                        Text("Servidor remoto")
                     } footer: {
                         HStack(alignment: .top, spacing: 0) {
-                            Text("Note: ")
-                            Text("'Device IP' is mandatory. 'RemotePair Port' is optional (prefers auto-discovery or default \(String(AppConstants.Minimuxer.remotePairingPort)).")
+                            Text("Obs.: ")
+                            Text("'IP do aparelho' é obrigatório. 'Porta RemotePair' é opcional (prefere detecção automática ou a padrão \(String(AppConstants.Minimuxer.remotePairingPort))).")
                         }
                     }
                 }
@@ -160,27 +182,27 @@ struct ConnectionConfigView: View {
                 if UserDefaults.standard.enableEMPforWireguard || UserDefaults.standard.alwaysShowWireGuardConfig {
                     Section {
                         networkConfigRow(
-                            label: "Bind Host / IP",
+                            label: "Host/IP de escuta",
                             text: Binding<String?>(get: { draftWireGuardServerHost }, set: { draftWireGuardServerHost = $0 ?? "" }),
                             editable: true
                         )
                         networkConfigRow(
-                            label: "Bind Port",
+                            label: "Porta de escuta",
                             text: Binding<String?>(get: { draftWireGuardServerPort }, set: { draftWireGuardServerPort = $0 ?? "" }),
                             editable: true,
                             isPort: true
                         )
                     } header: {
-                        Text("WireGuard Server Parameters")
+                        Text("Parâmetros do servidor WireGuard")
                     } footer: {
-                        Text("Configures the local UDP loopback host and port bound by EMProxy.")
+                        Text("Configura o host e a porta UDP locais usados pelo EMProxy.")
                     }
                 }
             }
-            .navigationTitle("Connection Config")
+            .navigationTitle("Configuração de conexão")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    SButton("Confirm") {
+                    SButton("Confirmar") {
                         Task { await commitChanges() }
                     }
                 }
@@ -197,10 +219,15 @@ struct ConnectionConfigView: View {
                 alwaysShowWireGuardConfig = UserDefaults.standard.alwaysShowWireGuardConfig
                 acceptIPv6ConnectionConfig = UserDefaults.standard.acceptIPv6ConnectionConfig
             }
-            .alert("Invalid Configuration", isPresented: $showValidationErrorAlert) {
+            .alert("Configuração inválida", isPresented: $showValidationErrorAlert) {
                 SwiftUI.Button("OK", role: .cancel) {}
             } message: {
-                Text(validationError ?? "Please check your configuration settings.")
+                Text(validationError ?? "Confira as configurações de conexão.")
+            }
+            .alert("Conexão com o aparelho", isPresented: $showTestResultAlert) {
+                SwiftUI.Button("OK", role: .cancel) {}
+            } message: {
+                Text(testResultMessage ?? "")
             }
             
             if showConfirmDialog {
@@ -216,7 +243,7 @@ struct ConnectionConfigView: View {
                     AnimatedCheckmarkView()
                         .padding(.top, 10)
                     
-                    Text("Changes saved")
+                    Text("Alterações salvas")
                         .font(.system(size: 20, weight: .medium))
                         .foregroundColor(.white)
                     
@@ -272,23 +299,23 @@ struct ConnectionConfigView: View {
             let overridePeer = draftOverrideTunnelPeerIp.trimmingCharacters(in: .whitespacesAndNewlines)
             if !overridePeer.isEmpty && isIPv6Address(overridePeer) {
                 guard acceptIPv6 else {
-                    return "IPv6 addresses are not supported for Device IP unless 'Accept IPv6 Config' is enabled in Developer Options."
+                    return "Endereços IPv6 não são aceitos no IP do aparelho, a menos que 'Aceitar configuração IPv6' esteja ligado nas Opções do desenvolvedor."
                 }
                 guard isValidIPv6Address(overridePeer) else {
-                    return "Invalid IPv6 address for Device IP."
+                    return "Endereço IPv6 inválido no IP do aparelho."
                 }
             }
         } else {
             let remoteIp = draftRemoteServerIp.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !remoteIp.isEmpty else {
-                return "Device IP is mandatory for Remote Endpoint mode."
+                return "O IP do aparelho é obrigatório no modo Servidor remoto."
             }
             if isIPv6Address(remoteIp) {
                 guard acceptIPv6 else {
-                    return "IPv6 addresses are not supported for Device IP unless 'Accept IPv6 Config' is enabled in Developer Options."
+                    return "Endereços IPv6 não são aceitos no IP do aparelho, a menos que 'Aceitar configuração IPv6' esteja ligado nas Opções do desenvolvedor."
                 }
                 guard isValidIPv6Address(remoteIp) else {
-                    return "Invalid IPv6 address for Device IP."
+                    return "Endereço IPv6 inválido no IP do aparelho."
                 }
             }
         }
@@ -296,31 +323,50 @@ struct ConnectionConfigView: View {
             let portStr = draftRemotePairingPortOverride.trimmingCharacters(in: .whitespacesAndNewlines)
             if !portStr.isEmpty {
                 guard let port = UInt16(portStr), port > 0 else {
-                    return "RemotePair Port must be a valid number between 1 and 65535 or left empty for auto-discovery."
+                    return "A Porta RemotePair deve ser um número entre 1 e 65535, ou ficar vazia para detecção automática."
                 }
             }
         }
         if UserDefaults.standard.enableEMPforWireguard || UserDefaults.standard.alwaysShowWireGuardConfig {
             let host = draftWireGuardServerHost.trimmingCharacters(in: .whitespaces)
             guard !host.isEmpty else {
-                return "Bind Host / IP cannot be empty."
+                return "O Host/IP de escuta não pode ficar vazio."
             }
             if isIPv6Address(host) {
                 guard acceptIPv6 else {
-                    return "IPv6 addresses are not supported for Bind Host / IP unless 'Accept IPv6 Config' is enabled in Developer Options."
+                    return "Endereços IPv6 não são aceitos no Host/IP de escuta, a menos que 'Aceitar configuração IPv6' esteja ligado nas Opções do desenvolvedor."
                 }
                 guard isValidIPv6Address(host) else {
-                    return "Invalid IPv6 address for Bind Host / IP."
+                    return "Endereço IPv6 inválido no Host/IP de escuta."
                 }
             }
             guard let port = UInt16(draftWireGuardServerPort), port > 0 else {
-                return "Bind Port must be a valid number between 1 and 65535."
+                return "A Porta de escuta deve ser um número entre 1 e 65535."
             }
         }
         return nil
     }
 
-    private func commitChanges() async {
+    private func testAndReconnect() async {
+        guard !isTestingConnection else { return }
+        isTestingConnection = true
+        defer { isTestingConnection = false }
+
+        await commitChanges(showSavedDialog: false)
+        if showValidationErrorAlert {
+            return
+        }
+
+        let ready = await AppBootManager.shared.restartMinimuxerIfNeeded(force: true)
+        if ready {
+            testResultMessage = "Conexão pronta. O ponto em My Apps deve ficar verde e já dá para instalar/renovar."
+        } else {
+            testResultMessage = "Ainda não conectou. Confira: 1) Wi-Fi ligado (dados móveis sozinhos não bastam); 2) LocalDevVPN conectado; 3) arquivo de pareamento válido. Depois toque em Testar e reconectar de novo. Se continuar com ConnectionReset, importe um novo arquivo de pareamento em Configurações avançadas."
+        }
+        showTestResultAlert = true
+    }
+
+    private func commitChanges(showSavedDialog: Bool = true) async {
         if let errorMsg = validateInputs() {
             self.validationError = errorMsg
             self.showValidationErrorAlert = true
@@ -342,7 +388,9 @@ struct ConnectionConfigView: View {
             try? await fetchUDID(forceLive: true)
         }
         await bindConnectionConfig()
-        showConfirmDialog = true
+        if showSavedDialog {
+            showConfirmDialog = true
+        }
     }
     
     private func dismiss() {
@@ -358,8 +406,8 @@ struct ConnectionConfigView: View {
     ) -> some View {
 
         let proxy = Binding<String>(
-            get: { text.wrappedValue ?? "N/A" },
-            set: { text.wrappedValue = $0.isEmpty || $0 == "N/A" ? nil : $0 }
+            get: { text.wrappedValue ?? "N/D" },
+            set: { text.wrappedValue = $0.isEmpty || $0 == "N/D" ? nil : $0 }
         )
 
         return HStack {

@@ -109,9 +109,18 @@ private func resolveDiscoveredRemotePairingPortThrottled() async -> UInt16? {
 }
 
 private func isRetriableRemotePairingError(_ error: Error) -> Bool {
+    // ConnectionReset (errno 54), BrokenPipe e UnexpectedEof acontecem quando
+    // o daemon de pareamento derruba a sessão (porta antiga, VPN recém-ligada).
+    // Sao transitorios: vale redescobrir a porta e tentar uma vez de novo.
+    let description = String(describing: error)
+    if description.contains("ConnectionReset") || description.contains("BrokenPipe")
+        || description.contains("UnexpectedEof") || description.contains("code: 54")
+        || description.contains("errno 54") {
+        return true
+    }
     if let minErr = error as? MinimuxerError {
         switch minErr {
-        case .noDevice, .notReachable:
+        case .noDevice, .notReachable, .noConnection, .noVPN, .notStarted:
             return true
         default:
             return false
@@ -139,10 +148,26 @@ private func withRemotePairingRetry<T>(_ operation: () async throws -> T) async 
             throw error
         }
 
-        if let newPort = await resolveDiscoveredRemotePairingPortThrottled(), newPort != remotePairingPortCache {
-            debugLog("[SideStore] Operation failed with retriable error (\(error)), updating RemotePairing port from \(remotePairingPortCache) -> \(newPort) and retrying...")
-            remotePairingPortCache = newPort
-            minimuxer.set(MinimuxerParams(remotePairingPort: newPort))
+        if let newPort = await resolveDiscoveredRemotePairingPortThrottled() {
+            if newPort != remotePairingPortCache {
+                debugLog("[SideStore] Operation failed with retriable error (\(error)), updating RemotePairing port from \(remotePairingPortCache) -> \(newPort) and retrying...")
+                remotePairingPortCache = newPort
+                minimuxer.set(MinimuxerParams(remotePairingPort: newPort))
+            } else {
+                // Mesma porta: reset transitorio do daemon, espera e tenta de novo.
+                debugLog("[SideStore] Operation failed with retriable error (\(error)), retrying once on same RemotePairing port \(newPort)...")
+                try? await Task.sleep(nanoseconds: 700_000_000)
+            }
+            return try await operation()
+        }
+        // Bonjour nao achou: limpa porta descoberta antiga e volta ao padrao.
+        if UserDefaults.standard.remotePairingPortOverride == 0,
+           remotePairingPortCache != AppConstants.Minimuxer.remotePairingPort {
+            debugLog("[SideStore] Clearing stale discovered RemotePairing port \(remotePairingPortCache), back to default and retrying...")
+            UserDefaults.standard.lastDiscoveredRemotePairingPort = 0
+            remotePairingPortCache = AppConstants.Minimuxer.remotePairingPort
+            minimuxer.set(MinimuxerParams(remotePairingPort: remotePairingPortCache))
+            try? await Task.sleep(nanoseconds: 700_000_000)
             return try await operation()
         }
         throw error
@@ -211,6 +236,12 @@ public func ensureMinimuxerReady() async throws {
         )
     }
     if !CellularRefreshManager.shared.isEnabled {
+        if case .success = await isMinimuxerReady() {
+            return
+        }
+        // VPN/Wi-Fi podem ter ficado prontos depois da abertura do app:
+        // reinicia o minimuxer uma vez antes de desistir.
+        _ = await AppBootManager.shared.restartMinimuxerIfNeeded()
         try await withRemotePairingRetry {
             if case .failure(let error) = await isMinimuxerReady() {
                 throw error.asOperationError

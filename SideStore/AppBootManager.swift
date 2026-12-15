@@ -14,6 +14,8 @@ public final class AppBootManager {
     public static let shared = AppBootManager()
     
     private let lock = NSLock()
+    private var isRestartingMinimuxer = false
+    private var lastMinimuxerRestartAttempt: Date = .distantPast
     
     private var cachedNeedsPairingPrompt = false
     public var needsPairingPrompt: Bool {
@@ -59,6 +61,56 @@ public final class AppBootManager {
         }
     }
     
+    /// Re-tenta subir o minimuxer quando a VPN/Wi-Fi só ficaram prontos
+    /// depois da abertura do app (ex.: LocalDevVPN conectado em seguida).
+    /// Sem isso o status fica vermelho e as operações falham com
+    /// ConnectionReset mesmo com o túnel acessível.
+    @discardableResult
+    public nonisolated func restartMinimuxerIfNeeded(force: Bool = false) async -> Bool {
+        if case .success = await isMinimuxerReady() {
+            return true
+        }
+
+        let shouldAttempt: Bool = lock.withLock {
+            if isRestartingMinimuxer {
+                return false
+            }
+            if !force && Date().timeIntervalSince(lastMinimuxerRestartAttempt) < 15 {
+                return false
+            }
+            isRestartingMinimuxer = true
+            lastMinimuxerRestartAttempt = Date()
+            return true
+        }
+        guard shouldAttempt else {
+            if case .success = await isMinimuxerReady() {
+                return true
+            }
+            return false
+        }
+        defer { lock.withLock { isRestartingMinimuxer = false } }
+
+        PairingFileManager.shared.migratePairingFilesIfNeeded()
+        guard let pf = PairingFileManager.shared.fetchPairingFile() else {
+            #if !targetEnvironment(simulator)
+            self.needsPairingPrompt = true
+            #endif
+            debugLog("[AppBootManager] restartMinimuxerIfNeeded: no pairing file")
+            return false
+        }
+
+        do {
+            try await self.startMinimuxer(pairingFile: pf)
+        } catch {
+            debugLog("[AppBootManager] restartMinimuxerIfNeeded: start failed: \(error)")
+        }
+
+        if case .success = await isMinimuxerReady() {
+            return true
+        }
+        return false
+    }
+
     @MainActor
     public func promptForPairing(on vc: UIViewController) async {
         var isRetry = false
