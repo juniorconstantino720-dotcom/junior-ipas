@@ -15,6 +15,7 @@ private extension Color {
 
 struct ExperimentalFeaturesView: View {
     @State private var isMinimuxerBackendHotswapEnabled: Bool = UserDefaults.standard.isMinimuxerBackendHotswapEnabled
+    @State private var isAutoUpdateEnabled: Bool = UserDefaults.standard.isAutoUpdateExperimentalEnabled
 
     var body: some View {
         ScrollView {
@@ -61,6 +62,29 @@ struct ExperimentalFeaturesView: View {
                     }
                     .background(Color.settingsRowBackground)
                     .cornerRadius(14)
+                }
+
+                // Junior IPAS: atualizacao automatica experimental (24h)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("ATUALIZAÇÕES")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(Color.white.opacity(0.6))
+                        .padding(.horizontal, 16)
+                    VStack(spacing: 0) {
+                        toggleRow(title: "Atualizar automaticamente (experimental)", isOn: Binding(
+                            get: { isAutoUpdateEnabled },
+                            set: { newValue in
+                                isAutoUpdateEnabled = newValue
+                                UserDefaults.standard.isAutoUpdateExperimentalEnabled = newValue
+                            }
+                        ))
+                    }
+                    .background(Color.settingsRowBackground)
+                    .cornerRadius(14)
+                    Text("Ligado, o Junior IPAS atualiza os apps sozinho quando chegar atualização (24h, com Wi-Fi + LocalDevVPN). O próprio Junior IPAS não se atualiza sozinho.")
+                        .font(.system(size: 13))
+                        .foregroundColor(Color.white.opacity(0.6))
+                        .padding(.horizontal, 16)
                 }
 
                 // Section 2: MINIMUXER

@@ -334,6 +334,8 @@ final class AppManager: ObservableObject, @unchecked Sendable
                 } else {
                     completionHandler(.success((fetchedSources, managedObjectContext)))
                 }
+                // Junior IPAS experimental: fontes novas = atualiza sozinho.
+                self.autoUpdateAppsIfEnabled()
                 NotificationCenter.default.post(name: AppManager.didFetchSourceNotification, object: self)
             }
         }
@@ -523,7 +525,7 @@ final class AppManager: ObservableObject, @unchecked Sendable
     @discardableResult
     func update(_ installedApp: InstalledApp,
                 to version: AppVersion? = nil,
-                presentingViewController: UIViewController?,
+                presentingViewController: UIViewController? = nil,
                 completionHandler: @escaping (Result<InstalledApp, Error>) -> Void) -> Progress
     {
         debugLog("[AppManager] update() called for app: \(installedApp.bundleIdentifier)")
@@ -676,6 +678,66 @@ final class AppManager: ObservableObject, @unchecked Sendable
                 }
             } catch {
                 completionHandler(.failure(error))
+            }
+        }
+    }
+
+    // MARK: - Junior IPAS: atualizacao automatica (experimental)
+    private static var isAutoUpdating = false
+    private static let autoUpdateLock = NSLock()
+
+    func autoUpdateAppsIfEnabled()
+    {
+        guard UserDefaults.standard.isAutoUpdateExperimentalEnabled else { return }
+        Self.autoUpdateLock.lock()
+        if Self.isAutoUpdating { Self.autoUpdateLock.unlock(); return }
+        Self.isAutoUpdating = true
+        Self.autoUpdateLock.unlock()
+
+        Task.detached(priority: .utility) {
+            defer {
+                Self.autoUpdateLock.lock()
+                Self.isAutoUpdating = false
+                Self.autoUpdateLock.unlock()
+            }
+            let context = DatabaseManager.shared.persistentContainer.newBackgroundContext()
+            var pending: [(objectID: NSManagedObjectID, key: String, name: String)] = []
+            context.performAndWait {
+                let updates = (try? context.fetch(InstalledApp.supportedUpdatesFetchRequest())) ?? []
+                for app in updates {
+                    // Nunca o proprio Junior IPAS: ele nao se substitui rodando.
+                    guard app.bundleIdentifier != StoreApp.altstoreAppID,
+                          app.bundleIdentifier != "com.junioripas.app",
+                          let latest = app.storeApp?.latestSupportedVersion, latest.isSupported else { continue }
+                    let key = "\(app.bundleIdentifier)-\(latest.version)-\(latest.buildVersion ?? "")"
+                    if UserDefaults.standard.autoUpdateAttemptedVersions.contains(key) { continue }
+                    pending.append((app.objectID, key, app.name))
+                }
+            }
+            for item in pending {
+                guard UserDefaults.standard.isAutoUpdateExperimentalEnabled else { break }
+                // Marca antes: se falhar (VPN/Apple), nao entra em loop;
+                // nova versao gera chave nova e tenta de novo.
+                var attempted = UserDefaults.standard.autoUpdateAttemptedVersions
+                attempted.append(item.key)
+                UserDefaults.standard.autoUpdateAttemptedVersions = Array(attempted.suffix(50))
+
+                let appContext = DatabaseManager.shared.persistentContainer.newBackgroundContext()
+                var installedApp: InstalledApp?
+                appContext.performAndWait {
+                    installedApp = appContext.object(with: item.objectID) as? InstalledApp
+                }
+                guard let installedApp else { continue }
+                debugLog("[JuniorIPAS] Auto-update experimental: \(item.name) (\(item.key))")
+                await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                    _ = self.update(installedApp, presentingViewController: nil) { result in
+                        switch result {
+                        case .success: debugLog("[JuniorIPAS] Auto-update ok: \(item.name)")
+                        case .failure(let error): debugLog("[JuniorIPAS] Auto-update falhou \(item.name): \(error)")
+                        }
+                        continuation.resume()
+                    }
+                }
             }
         }
     }

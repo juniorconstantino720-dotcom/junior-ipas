@@ -294,6 +294,20 @@ public extension UserDefaults
         get { self.bool(forKey: #function) }
         set { self.set(newValue, forKey: #function) }
     }
+    // Junior IPAS (experimental): ligado = atualiza apps sozinho quando
+    // uma atualizacao chega (24h, via background fetch/abrir o app).
+    @objc var isAutoUpdateExperimentalEnabled: Bool {
+        get { self.bool(forKey: #function) }
+        set { self.set(newValue, forKey: #function) }
+    }
+    var autoUpdateAttemptedVersions: [String] {
+        get { self.stringArray(forKey: #function) ?? [] }
+        set { self.set(newValue, forKey: #function) }
+    }
+    var autoUpdateLastCheckDate: Date? {
+        get { self.object(forKey: #function) as? Date }
+        set { self.set(newValue, forKey: #function) }
+    }
     @objc var pairingFileEditSuppressedSHAs: [String: Bool] {
         get { (self.dictionary(forKey: #function) as? [String: Bool]) ?? [:] }
         set { self.set(newValue, forKey: #function) }
@@ -579,6 +593,7 @@ public extension UserDefaults
             #keyPath(UserDefaults.isAltSignVerboseLoggingEnabled): false,
             #keyPath(UserDefaults.isMinimuxerVerboseLoggingEnabled): false,
             #keyPath(UserDefaults.isMinimuxerBackendHotswapEnabled): false,
+            #keyPath(UserDefaults.isAutoUpdateExperimentalEnabled): false,
             #keyPath(UserDefaults.pairingFileEditSuppressedSHAs): [String: Bool](),
             #keyPath(UserDefaults.isRotateLogsOnStartupEnabled): true,
             #keyPath(UserDefaults.recreateDatabaseOnNextStart): false,

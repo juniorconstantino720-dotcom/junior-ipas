@@ -59,6 +59,7 @@ class MyAppsViewController: UICollectionViewController
     private var didChangeActiveApps = false
     private var previousInactiveAppsCount = 0
     private var statusDotView: UIView?
+    private var autoUpdateSwitch: UISwitch?
     
     private var _imagePickerInstalledApp: InstalledApp?
     private var _viewDidAppear = false
@@ -159,11 +160,40 @@ class MyAppsViewController: UICollectionViewController
         Task { @MainActor [weak self] in
             self?.activeTeam = try? await AuthManager.shared.getAuthenticatedTeam()
         }
+
+        #if !os(tvOS)
+        // Junior IPAS experimental: liga/desliga no topo direito do My Apps.
+        // Ligado = atualiza tudo sozinho 24h quando chegar atualizacao.
+        let autoSwitch = UISwitch()
+        autoSwitch.isOn = UserDefaults.standard.isAutoUpdateExperimentalEnabled
+        autoSwitch.onTintColor = .systemGreen
+        autoSwitch.accessibilityLabel = "Atualização automática experimental"
+        autoSwitch.addTarget(self, action: #selector(MyAppsViewController.autoUpdateSwitchChanged(_:)), for: .valueChanged)
+        self.autoUpdateSwitch = autoSwitch
+        self.navigationItem.rightBarButtonItem = UIBarButtonItem(customView: autoSwitch)
+        #endif
     }
+
+    #if !os(tvOS)
+    @objc private func autoUpdateSwitchChanged(_ sender: UISwitch)
+    {
+        UserDefaults.standard.isAutoUpdateExperimentalEnabled = sender.isOn
+        if sender.isOn {
+            ToastView(text: "Auto-update ligado (experimental)", detailText: "Atualiza sozinho 24h quando chegar atualização.").show(in: self)
+            UserDefaults.standard.autoUpdateLastCheckDate = Date()
+            self.performCheckForUpdates()
+        } else {
+            ToastView(text: "Auto-update desligado", detailText: "Atualizações só manuais.").show(in: self)
+        }
+    }
+    #endif
     
     override func viewIsAppearing(_ animated: Bool)
     {
         super.viewIsAppearing(animated)
+        #if !os(tvOS)
+        self.autoUpdateSwitch?.isOn = UserDefaults.standard.isAutoUpdateExperimentalEnabled
+        #endif
         
         Task { @MainActor [weak self] in
             guard let self = self else { return }
