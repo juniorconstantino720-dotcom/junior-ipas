@@ -66,7 +66,13 @@ final class FetchSourceOperation: BaseStandaloneOperation<StandaloneOperationCon
             }
         }
         
-        var request = URLRequest(url: self.sourceURL)
+        // Linha pareada: cache-bust para CDN (GitHub Pages, max-age=600)
+        // nunca entregar source antiga; build nova aparece direto.
+        var components = URLComponents(url: self.sourceURL, resolvingAgainstBaseURL: false)
+        var items = components?.queryItems ?? []
+        items.append(URLQueryItem(name: "junioripas", value: String(Int(Date().timeIntervalSince1970))))
+        components?.queryItems = items
+        var request = URLRequest(url: components?.url ?? self.sourceURL)
         request.cachePolicy = .reloadIgnoringLocalCacheData     // don't use local caching
         request.timeoutInterval = AppConstants.Sources.fetchTimeout
         // Evita CDN (GitHub Pages) entregar source antiga em cache,
