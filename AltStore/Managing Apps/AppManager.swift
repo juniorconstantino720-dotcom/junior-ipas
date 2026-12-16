@@ -528,6 +528,7 @@ final class AppManager: ObservableObject, @unchecked Sendable
     func update(_ installedApp: InstalledApp,
                 to version: AppVersion? = nil,
                 presentingViewController: UIViewController? = nil,
+                autoApprovePrompts: Bool = false,
                 completionHandler: @escaping (Result<InstalledApp, Error>) -> Void) -> Progress
     {
         debugLog("[AppManager] update() called for app: \(installedApp.bundleIdentifier)")
@@ -539,7 +540,7 @@ final class AppManager: ObservableObject, @unchecked Sendable
             completionHandler(.failure(OperationError.invalidParameters("Make sure we never accidentally 'update' to already installed app.")))
             return Progress.discreteProgress(totalUnitCount: 1)
         }
-        let pipelineHandler = self.makePipelineHandler(presentingViewController: presentingViewController)
+        let pipelineHandler = self.makePipelineHandler(presentingViewController: presentingViewController, autoApprovePrompts: autoApprovePrompts)
         let dbContext = self.getValidDbContext()
         let group = self.pipelineRunner.performSingleOperation(
             .update(appVersion, customBundleIdentifier: installedApp.customBundleIdentifier), 
@@ -772,7 +773,7 @@ final class AppManager: ObservableObject, @unchecked Sendable
                 debugLog("[JuniorIPAS] Auto-update: \(item.app.name) (\(item.key))")
                 let result: Result<InstalledApp, Error> = await withCheckedContinuation { continuation in
                     let resumeGuard = AutoUpdateResumeGuard()
-                    let progress = self.update(item.app, presentingViewController: presenter) { result in
+                    let progress = self.update(item.app, presentingViewController: presenter, autoApprovePrompts: true) { result in
                         if resumeGuard.tryResume() { continuation.resume(returning: result) }
                     }
                     // Watchdog anti-trava rapido: avisa com 45s sem progresso;
@@ -928,9 +929,10 @@ typealias InstallTarget = AppManager.InstallTarget
 // MARK: - PipelineRunner Protocol Conformances
 extension AppManager: PipelineProgress, PipelineExecutionContext, PipelineErrorLogger {
     
-    private func makePipelineHandler(presentingViewController: UIViewController?) -> PipelineExecutionHandler {
+    private func makePipelineHandler(presentingViewController: UIViewController?, autoApprovePrompts: Bool = false) -> PipelineExecutionHandler {
         return PipelineHandler(
             isResignActive: presentingViewController is ResignAltStoreViewController,
+            autoApprovePrompts: autoApprovePrompts,
             presenterProvider: { [weak presentingViewController] in
                 // Topo da hierarquia: apresentar de um VC que ja apresenta
                 // outro falha em silencio e trava o pipeline p/ sempre.

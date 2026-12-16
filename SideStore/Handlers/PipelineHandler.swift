@@ -26,13 +26,18 @@ final class PipelineHandler: PipelineExecutionHandler,
     var userCustomizationHandler: UserCustomizationHandler { self }
     
     let isResignActive: Bool
+    // Auto-update: responde prompts do pipeline com a opcao segura/padrao,
+    // sem UI (so senha/2FA pode parar, com erro visivel).
+    let autoApprovePrompts: Bool
     private let presenterProvider: PresenterProvider?
-    
+
     init(
         isResignActive: Bool = false,
+        autoApprovePrompts: Bool = false,
         presenterProvider: PresenterProvider? = nil
     ) {
         self.isResignActive = isResignActive
+        self.autoApprovePrompts = autoApprovePrompts
         self.presenterProvider = presenterProvider
     }
 
@@ -66,6 +71,7 @@ final class PipelineHandler: PipelineExecutionHandler,
     
     @MainActor
     func resolveBundleIDMismatch(targetID: String, activeEffectiveID: String) async -> Bool {
+        if self.autoApprovePrompts { return true }
         guard let presenter = await self.waitForPresenter() else {
             return false
         }
@@ -87,6 +93,8 @@ final class PipelineHandler: PipelineExecutionHandler,
     
     @MainActor
     func reviewPermissions(_ permissions: [ALTEntitlement], for app: AppProtocol, mode: PermissionReviewMode) async throws {
+        // Auto-update nao para em tela de permissoes.
+        if self.autoApprovePrompts { return }
         guard let presenter = await self.waitForPresenter() else {
             throw OperationError.invalidParameters("Não consegui mostrar a tela de permissões (outra tela na frente). Feche o que estiver aberto e tente de novo.")
         }
@@ -112,70 +120,16 @@ final class PipelineHandler: PipelineExecutionHandler,
         localAppExtensions: [ALTApplication],
         excessExtensions: Set<ALTApplication>
     ) async throws -> ExtensionRemovalDecision {
-        guard let presenter = self.activePresenter else {
-            return .removeSelected(excessExtensions)
-        }
-        
-        return try await withCheckedThrowingContinuation { continuation in
-            let firstSentence: String
-            if UserDefaults.standard.activeAppLimitIncludesExtensions {
-                firstSentence = NSLocalizedString("Non-developer Apple IDs are limited to 3 active apps and app extensions.", comment: "")
-            } else {
-                firstSentence = NSLocalizedString("Non-developer Apple IDs are limited to creating 10 App IDs per week.", comment: "")
-            }
-            
-            let message = firstSentence + " " + NSLocalizedString("Would you like to remove this app's extensions so they don't count towards your limit? There are \(appBundle.appExtensions.count) Extensions", comment: "")
-            
-            let alertController = UIAlertController(title: NSLocalizedString("App Contains Extensions", comment: ""), message: message, preferredStyle: .alert)
-            alertController.addAction(UIAlertAction(title: UIAlertAction.cancel.title, style: UIAlertAction.cancel.style, handler: { _ in
-                continuation.resume(throwing: OperationError.cancelled)
-            }))
-            alertController.addAction(UIAlertAction(title: NSLocalizedString("Keep App Extensions (Use Main Profile)", comment: ""), style: .default) { _ in
-                continuation.resume(returning: .keepAll(useMainProfile: true))
-            })
-            alertController.addAction(UIAlertAction(title: NSLocalizedString("Keep App Extensions (Register App ID for Each Extension)", comment: ""), style: .default) { _ in
-                continuation.resume(returning: .keepAll(useMainProfile: false))
-            })
-            alertController.addAction(UIAlertAction(title: NSLocalizedString("Remove App Extensions", comment: ""), style: .destructive) { _ in
-                continuation.resume(returning: .removeAll)
-            })
-            
-            alertController.addAction(UIAlertAction(title: NSLocalizedString("Choose App Extensions", comment: ""), style: .default) { _ in
-                let popoverContentController = AppExtensionViewHostingController(extensions: appBundle.appExtensions) { selection in
-                    continuation.resume(returning: .removeSelected(Set(selection)))
-                }
-                
-                let suiview = popoverContentController.view!
-                suiview.translatesAutoresizingMaskIntoConstraints = false
-                #if !os(tvOS)
-                popoverContentController.modalPresentationStyle = .popover
-                
-                if let popoverPresentationController = popoverContentController.popoverPresentationController {
-                    popoverPresentationController.sourceView = presenter.view
-                    popoverPresentationController.sourceRect = CGRect(x: 50, y: 50, width: 4, height: 4)
-                    popoverPresentationController.delegate = popoverContentController
-                    presenter.present(popoverContentController, animated: true)
-                } else {
-                    continuation.resume(throwing: OperationError.invalidParameters("RemoveAppExtensionsOperation: popoverContentController.popoverPresentationController is nil"))
-                }
-                #else
-                popoverContentController.modalPresentationStyle = .blurOverFullScreen
-                presenter.present(popoverContentController, animated: true)
-                #endif
-            })
-            
-            presenter.present(alertController, animated: true) {
-                if presenter.presentedViewController == nil && !alertController.isViewLoaded {
-                    let errMsg = "RemoveAppExtensionsOperation: unable to present dialog, view context not available." +
-                                 "\nDid you move to different screen or background after starting the operation?"
-                    continuation.resume(throwing: OperationError.invalidParameters(errMsg))
-                }
-            }
-        }
+        // Decisao do Gilson: SEM alerta "App Contains Extensions".
+        // Sempre Keep App Extensions (Use Main Profile), em todos os apps,
+        // instalar/atualizar/renovar, manual e auto-update.
+        debugLog("[JuniorIPAS] Extensoes mantidas (Use Main Profile) sem alerta: \(appBundle.bundleIdentifier)")
+        return .keepAll(useMainProfile: true)
     }
     
     @MainActor
     func resolveUnsupportediOSVersion(errorDescription: String, appName: String, compatibleVersion: String) async throws -> Bool {
+        if self.autoApprovePrompts { return true }
         guard let presenter = self.activePresenter else {
             return false
         }
@@ -470,6 +424,7 @@ final class PipelineHandler: PipelineExecutionHandler,
 
     @MainActor
     func resolveAppGroupMismatch(originalGroup: String, correctedGroup: String) async throws -> AppGroupResolution {
+        if self.autoApprovePrompts { return .correctAndProceed(correctedGroup) }
         guard let presenter = self.activePresenter else {
             return .correctAndProceed(correctedGroup)
         }
