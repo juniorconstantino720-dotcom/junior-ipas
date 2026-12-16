@@ -77,6 +77,7 @@ class MyAppsViewController: UICollectionViewController
         super.init(coder: aDecoder)
         
         NotificationCenter.default.addObserver(self, selector: #selector(MyAppsViewController.didFetchSource(_:)), name: AppManager.didFetchSourceNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(MyAppsViewController.autoUpdateDidChange(_:)), name: AppManager.autoUpdateDidChangeNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(MyAppsViewController.importApp(_:)), name: AppDelegate.importAppDeepLinkNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(MyAppsViewController.appIDsViewControllerDidDismiss(_:)), name: AppIDsViewController.didDismissNotification, object: nil)
     }
@@ -493,6 +494,17 @@ private extension MyAppsViewController
             }
             
             cell.versionDescriptionTextView.toggleButton.addTarget(self, action: #selector(MyAppsViewController.toggleUpdateCellMode(_:)), for: .primaryActionTriggered)
+
+            // Progresso visivel tambem no auto-update (sem toque no UPDATE):
+            // o pipeline registra em installationProgress, a celula le daqui.
+            if let progress = AppManager.shared.installationProgress(for: installedApp), progress.fractionCompleted < 1.0
+            {
+                cell.bannerView.button.progress = progress
+            }
+            else
+            {
+                cell.bannerView.button.progress = nil
+            }
 
             cell.setNeedsLayout()
             cell.layoutIfNeeded()
@@ -1121,12 +1133,19 @@ private extension MyAppsViewController
     
     func updateCell(at indexPath: IndexPath)
     {
-        guard let cell = collectionView.cellForItem(at: indexPath) as? InstalledAppCollectionViewCell else { return }
-        
         let installedApp = self.dataSource.item(at: indexPath)
-        self.dataSource.cellConfigurationHandler(cell, installedApp, indexPath)
-        
-        cell.bannerView.iconImageView.isIndicatingActivity = false
+
+        if let cell = collectionView.cellForItem(at: indexPath) as? InstalledAppCollectionViewCell
+        {
+            self.dataSource.cellConfigurationHandler(cell, installedApp, indexPath)
+            cell.bannerView.iconImageView.isIndicatingActivity = false
+        }
+        else if let cell = collectionView.cellForItem(at: indexPath) as? UpdateCollectionViewCell
+        {
+            // Celula de update: reconfigura p/ ligar/desligar o progresso.
+            self.dataSource.cellConfigurationHandler(cell, installedApp, indexPath)
+            cell.bannerView.iconImageView.isIndicatingActivity = false
+        }
     }
     
     func reconfigureVisibleCells()
@@ -1136,7 +1155,7 @@ private extension MyAppsViewController
             guard let section = Section(rawValue: indexPath.section) else { continue }
             switch section
             {
-            case .activeApps, .inactiveApps:
+            case .updates, .activeApps, .inactiveApps:
                 self.updateCell(at: indexPath)
             default:
                 break
@@ -1829,6 +1848,18 @@ private extension MyAppsViewController
     {
         DispatchQueue.main.async {
             self.update()
+        }
+    }
+
+    @objc func autoUpdateDidChange(_ notification: Notification)
+    {
+        // Reconfigura ja e de novo apos o pipeline registrar o progresso,
+        // para o botao UPDATE virar barra/% durante o auto-update.
+        DispatchQueue.main.async {
+            self.reconfigureVisibleCells()
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+            self.reconfigureVisibleCells()
         }
     }
     

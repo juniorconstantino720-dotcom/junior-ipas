@@ -19,6 +19,8 @@ import UniformTypeIdentifiers
 extension AppManager
 {
     static let didFetchSourceNotification = Notification.Name("io.sidestore.AppManager.didFetchSource")
+    // Junior IPAS: auto-update comecou/terminou (UI mostra progresso).
+    static let autoUpdateDidChangeNotification = Notification.Name("com.junioripas.AppManager.autoUpdateDidChange")
     static let didAddSourceNotification = Notification.Name("io.sidestore.AppManager.didAddSource")
     static let didRemoveSourceNotification = Notification.Name("io.sidestore.AppManager.didRemoveSource")
     static let willInstallAppFromNewSourceNotification = Notification.Name("io.sidestore.AppManager.willInstallAppFromNewSource")
@@ -726,14 +728,18 @@ final class AppManager: ObservableObject, @unchecked Sendable
                 let presenter = presentingViewController ?? Self.topViewController()
                 if let presenter
                 {
-                    ToastView(text: "Atualizando \(item.app.name) sozinho…", detailText: "Auto-update ligado. Não feche o Junior IPAS.").show(in: presenter)
+                    let toast = ToastView(text: "Atualizando \(item.app.name) sozinho…", detailText: "Progresso no botão UPDATE. Não feche o Junior IPAS.")
+                    toast.preferredDuration = 12
+                    toast.show(in: presenter)
                 }
+                NotificationCenter.default.post(name: AppManager.autoUpdateDidChangeNotification, object: self)
                 debugLog("[JuniorIPAS] Auto-update: \(item.app.name) (\(item.key))")
                 let result: Result<InstalledApp, Error> = await withCheckedContinuation { continuation in
                     _ = self.update(item.app, presentingViewController: presenter) { result in
                         continuation.resume(returning: result)
                     }
                 }
+                NotificationCenter.default.post(name: AppManager.autoUpdateDidChangeNotification, object: self)
                 switch result
                 {
                 case .success:
