@@ -220,6 +220,22 @@ public class InstalledApp: BaseEntity, InstalledAppProtocol
         if latestVer! > currentVer! {
             return true
         }
+        if latestVer! < currentVer! {
+            return false
+        }
+
+        // Mesma versao (ex.: Junior IPAS 0.7.0 build 0720 -> 0724, Nexus
+        // 0.1.303 -> 304): quem decide e o buildVersion. Sem isso o update
+        // nunca aparecia quando so o build mudava.
+        if let latestBuild = latestVersion.buildVersion, !latestBuild.isEmpty,
+           latestBuild != self.buildVersion
+        {
+            if let latestNumber = Int(latestBuild), let currentNumber = Int(self.buildVersion)
+            {
+                return latestNumber > currentNumber
+            }
+            return latestBuild > self.buildVersion
+        }
         
         // Check beta updates if enabled
         if UserDefaults.standard.isBetaUpdatesEnabled,
