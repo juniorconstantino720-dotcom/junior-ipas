@@ -176,6 +176,58 @@ final class AppManager: ObservableObject, @unchecked Sendable
         }
     }
 
+
+    // Junior IPAS: buscar atualizacao PELO BUNDLE. App instalado/resignado
+    // tem bundle com sufixo do time (com.nexusstrike.game.77CPSXB87F) e a
+    // source usa o bundle base (com.nexusstrike.game). Se o vinculo
+    // installedApp->storeApp se perder (instalou por URL/link, source
+    // recriada), hasUpdate fica false para sempre e nada aparece no
+    // Atualizar. Revincular pelo bundle base apos cada fetch e no auto.
+    static func baseBundleIdentifier(_ identifier: String) -> String
+    {
+        let parts = identifier.split(separator: ".")
+        guard parts.count > 2, let last = parts.last, last.count == 10,
+              last.allSatisfy({ $0.isUppercase || $0.isNumber }) else { return identifier }
+        return parts.dropLast().joined(separator: ".")
+    }
+
+    static func relinkInstalledAppsByBundle(in context: NSManagedObjectContext)
+    {
+        let installedApps = (try? context.fetch(InstalledApp.fetchRequest())) ?? []
+        let storeApps = (try? context.fetch(StoreApp.fetchRequest())) ?? []
+        guard !installedApps.isEmpty, !storeApps.isEmpty else { return }
+
+        var storeAppByBaseBundle: [String: StoreApp] = [:]
+        for storeApp in storeApps
+        {
+            let key = baseBundleIdentifier(storeApp.bundleIdentifier)
+            if let existing = storeAppByBaseBundle[key]
+            {
+                // Prefere a source que tem versao suportada p/ mostrar update.
+                if existing.latestSupportedVersion == nil, storeApp.latestSupportedVersion != nil
+                {
+                    storeAppByBaseBundle[key] = storeApp
+                }
+            }
+            else
+            {
+                storeAppByBaseBundle[key] = storeApp
+            }
+        }
+
+        for app in installedApps
+        {
+            let candidates = [baseBundleIdentifier(app.bundleIdentifier),
+                              baseBundleIdentifier(app.resignedBundleIdentifier)]
+            guard let match = candidates.compactMap({ storeAppByBaseBundle[$0] }).first else { continue }
+            if app.storeApp?.objectID != match.objectID
+            {
+                debugLog("[JuniorIPAS][Bundle] Revinculando \(app.name): \(app.bundleIdentifier) / \(app.resignedBundleIdentifier) -> source \(match.bundleIdentifier)")
+                app.storeApp = match
+            }
+        }
+    }
+
     func fetchSource(sourceURL: URL, managedObjectContext: NSManagedObjectContext) async throws -> Source
     {
         try await withCheckedThrowingContinuation { continuation in
@@ -322,6 +374,10 @@ final class AppManager: ObservableObject, @unchecked Sendable
                     }
                 }
                 
+                // Revincula instalados as sources pelo bundle base antes de
+                // salvar: update aparece direto no botao Atualizar.
+                Self.relinkInstalledAppsByBundle(in: managedObjectContext)
+
                 do {
                     if managedObjectContext.hasChanges {
                         try managedObjectContext.save()
@@ -738,6 +794,8 @@ final class AppManager: ObservableObject, @unchecked Sendable
             // gravada no CoreData (default NO, nunca escrita) -> fetch sempre
             // vazio, auto nunca comecava, enquanto o botao (computado) acendia.
             // Buscar todos e filtrar pelo hasUpdate computado, igual a UI.
+            Self.relinkInstalledAppsByBundle(in: context)
+            if context.hasChanges { try? context.save() }
             let allApps = (try? context.fetch(InstalledApp.fetchRequest())) ?? []
             let updates = allApps.filter { $0.hasUpdate }
             debugLog("[JuniorIPAS] Auto-update check: \(allApps.count) apps, \(updates.count) com atualizacao (hasUpdate computado).")
