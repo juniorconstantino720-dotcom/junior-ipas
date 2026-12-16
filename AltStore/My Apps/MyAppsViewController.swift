@@ -622,8 +622,17 @@ private extension MyAppsViewController
             updateButton.isHidden = false
             let hasUpdate = installedApp.hasUpdate
             let installProgress = AppManager.shared.installationProgress(for: installedApp)
-            if let installProgress, installProgress.fractionCompleted < 1.0 {
-                updateButton.setTitle("Atualizando \(Int(installProgress.fractionCompleted * 100))%", for: .normal)
+            if AppManager.isAutoUpdatingApp(bundleIdentifier: installedApp.bundleIdentifier), installProgress == nil || installProgress!.fractionCompleted <= 0 {
+                updateButton.setTitle("Preparando…", for: .normal)
+                updateButton.isEnabled = false
+                updateButton.backgroundColor = .systemOrange
+                updateButton.setTitleColor(.white, for: .normal)
+                updateButton.alpha = 1.0
+                updateButton.layer.shadowColor = UIColor.systemOrange.cgColor
+                updateButton.layer.shadowOpacity = 0.9
+                updateButton.layer.shadowRadius = 8
+            } else if let installProgress, installProgress.fractionCompleted < 1.0 {
+                updateButton.setTitle("Baixando \(Int(installProgress.fractionCompleted * 100))%", for: .normal)
                 updateButton.isEnabled = false
                 updateButton.backgroundColor = .systemOrange
                 updateButton.setTitleColor(.white, for: .normal)

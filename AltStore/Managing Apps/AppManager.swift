@@ -695,6 +695,16 @@ final class AppManager: ObservableObject, @unchecked Sendable
         get { autoUpdateLock.withLock { _autoUpdateStatusText } }
         set { autoUpdateLock.withLock { _autoUpdateStatusText = newValue } }
     }
+    // Apps com auto-update em andamento: botao mostra Preparando/Baixando na hora.
+    private static var _autoUpdatingBundleIDs: Set<String> = []
+    static func isAutoUpdatingApp(bundleIdentifier: String) -> Bool {
+        autoUpdateLock.withLock { _autoUpdatingBundleIDs.contains(bundleIdentifier) }
+    }
+    private static func setAutoUpdatingApp(bundleIdentifier: String, active: Bool) {
+        autoUpdateLock.withLock {
+            if active { _autoUpdatingBundleIDs.insert(bundleIdentifier) } else { _autoUpdatingBundleIDs.remove(bundleIdentifier) }
+        }
+    }
 
     func autoUpdateAppsIfEnabled(presentingViewController: UIViewController? = nil, announceStatus: Bool = false)
     {
@@ -721,7 +731,14 @@ final class AppManager: ObservableObject, @unchecked Sendable
                 Self.autoUpdateLock.unlock()
             }
             let context = DatabaseManager.shared.viewContext
-            let updates = (try? context.fetch(InstalledApp.supportedUpdatesFetchRequest())) ?? []
+            // CAUSA RAIZ (build 21): hasUpdate e propriedade computada, mas o
+            // predicate de supportedUpdatesFetchRequest consulta a coluna
+            // gravada no CoreData (default NO, nunca escrita) -> fetch sempre
+            // vazio, auto nunca comecava, enquanto o botao (computado) acendia.
+            // Buscar todos e filtrar pelo hasUpdate computado, igual a UI.
+            let allApps = (try? context.fetch(InstalledApp.fetchRequest())) ?? []
+            let updates = allApps.filter { $0.hasUpdate }
+            debugLog("[JuniorIPAS] Auto-update check: \(allApps.count) apps, \(updates.count) com atualizacao (hasUpdate computado).")
             let failureDates = UserDefaults.standard.autoUpdateFailureDates
             var pending: [(app: InstalledApp, key: String)] = []
             var cooldownRemaining: TimeInterval = 0
@@ -778,7 +795,8 @@ final class AppManager: ObservableObject, @unchecked Sendable
                     toast.preferredDuration = 12
                     toast.show(in: presenter)
                 }
-                Self.autoUpdateStatusText = "Atualizando \(item.app.name) sozinho…"
+                Self.autoUpdateStatusText = "Preparando \(item.app.name)…"
+                Self.setAutoUpdatingApp(bundleIdentifier: item.app.bundleIdentifier, active: true)
                 NotificationCenter.default.post(name: AppManager.autoUpdateDidChangeNotification, object: self)
                 debugLog("[JuniorIPAS] Auto-update: \(item.app.name) (\(item.key))")
                 let result: Result<InstalledApp, Error> = await withCheckedContinuation { continuation in
@@ -825,6 +843,7 @@ final class AppManager: ObservableObject, @unchecked Sendable
                         }
                     }
                 }
+                Self.setAutoUpdatingApp(bundleIdentifier: item.app.bundleIdentifier, active: false)
                 NotificationCenter.default.post(name: AppManager.autoUpdateDidChangeNotification, object: self)
                 switch result
                 {
