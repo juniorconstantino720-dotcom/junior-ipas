@@ -20,6 +20,14 @@ final class LicensesViewController: UIViewController
     }
     #endif
     
+    override func viewDidLoad()
+    {
+        super.viewDidLoad()
+        // Junior IPAS: marca/identidade propria do Gilson; AGPLv3 herdada segue abaixo.
+        let brand = "Junior IPAS\n© Gilson Junior (@junior9yz). Marca, nome, ícone e identidade do Junior IPAS são do Gilson. O código herdado de terceiros segue sob AGPLv3 (texto completo abaixo).\n\n"
+        self.textView.text = brand + (self.textView.text ?? "")
+    }
+    
     override func viewWillAppear(_ animated: Bool)
     {
         super.viewWillAppear(animated)

@@ -98,7 +98,7 @@ final class InstallAppOperation: BasePipelineOperation<InstallAppOperationContex
     {
         let (installedApp, isDifferentSideStore, bundleID, isSelfReinstall, isSideBackup) = try await backgroundContext.perform {
             let utis = resignedAppBundle.infoPlist[Bundle.Info.exportedUTIs] as? [[String: Any]]
-            let isSideBackup = utis?.first?["UTTypeDescription"] as? String == "SideStore Backup App"
+            let isSideBackup = utis?.first?["UTTypeDescription"] as? String == "Junior IPAS Backup App"
             
             if isSideBackup {
                 let installedApp = try self.context.installedApp.flatMap { app in
@@ -125,10 +125,10 @@ final class InstallAppOperation: BasePipelineOperation<InstallAppOperationContex
             let isDifferentSideStore = Self.isDifferentSideStoreContainer(installedApp, resignedAppBundle)
             if isDifferentSideStore {
                 self.debugLog("""
-                [WARN] Skipped inserting/updating into InstalledApp table for SideStore:
+                [WARN] Skipped inserting/updating into InstalledApp table for Junior IPAS:
                     - Resigned Bundle ID: '\(resignedAppBundle.bundleIdentifier)'
                     - Active Container Bundle ID: '\(installedApp.resignedBundleIdentifier)'
-                    Reason: A different bundle ID installs SideStore as a new app container which initializes its own database upon launch.
+                    Reason: A different bundle ID installs Junior IPAS as a new app container which initializes its own database upon launch.
                             Hence we do not perist current change to prevent corruption of current sidestore's database entry.
                     
                 """)
@@ -425,7 +425,7 @@ final class InstallAppOperation: BasePipelineOperation<InstallAppOperationContex
             //
             //         let content = UNMutableNotificationContent()
             //         content.title = "Refreshing..."
-            //         content.body = "SideStore will automatically move to the homescreen to finish refreshing!"
+            //         content.body = "Junior IPAS will automatically move to the homescreen to finish refreshing!"
             //         let notification = UNNotificationRequest(identifier: Bundle.Info.appbundleIdentifier + ".FinishRefreshNotification", content: content, trigger: UNTimeIntervalNotificationTrigger(timeInterval: 2, repeats: false))
             //         try? await UNUserNotificationCenter.current().add(notification)
             //         

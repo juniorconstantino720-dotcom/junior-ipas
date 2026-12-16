@@ -155,7 +155,7 @@ final class PipelineHandler: PipelineExecutionHandler,
                 let alert = UIAlertController(
                     title: "Finish Refresh",
                     message: """
-                    To finish refreshing, SideStore must be moved to the background. To do this, you can either go to the Home Screen manually or by hitting Continue. Please reopen SideStore after doing this.
+                    To finish refreshing, Junior IPAS must be moved to the background. To do this, you can either go to the Home Screen manually or by hitting Continue. Please reopen Junior IPAS after doing this.
                     """,
                     preferredStyle: .alert
                 )

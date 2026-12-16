@@ -79,7 +79,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate
             }
             catch
             {
-                debugLog("[SideStore] Failed to purge logged errors before \(midnightOneMonthAgo). \(error)")
+                debugLog("[Junior IPAS] Failed to purge logged errors before \(midnightOneMonthAgo). \(error)")
             }
         }
         

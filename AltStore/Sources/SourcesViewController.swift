@@ -382,7 +382,7 @@ private extension SourcesViewController
                     case .failure(let error) where error is CancellationError: break
                         
                     case .failure(var error as SourceError):
-                        let title = String(format: NSLocalizedString("“%@” could not be added to SideStore.", comment: ""), error.$source.name)
+                        let title = String(format: NSLocalizedString("“%@” could not be added to Junior IPAS.", comment: ""), error.$source.name)
                         error.errorTitle = title
                         self.present(error)
                         

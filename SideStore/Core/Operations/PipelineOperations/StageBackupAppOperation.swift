@@ -78,7 +78,7 @@ final class StageBackupAppOperation: BasePipelineOperation<InstallAppOperationCo
 
         let installedAppUTI: [String: any Sendable] = [
             "UTTypeConformsTo": [],
-            "UTTypeDescription": "SideStore Backup App",
+            "UTTypeDescription": "Junior IPAS Backup App",
             "UTTypeIconFiles": [],
             "UTTypeIdentifier": targetApp.installedBackupAppUTI,
             "UTTypeTagSpecification": [:]

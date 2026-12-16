@@ -72,7 +72,7 @@ private func resolveDiscoveredRemotePairingPort() async -> UInt16? {
             res.interfaces.contains { $0.name == "lo0" || $0.name.hasPrefix("lo") }
         }
     ) {
-        debugLog("[SideStore] Discovered RemotePairing port via Bonjour: \(resolved.port)")
+        debugLog("[Junior IPAS] Discovered RemotePairing port via Bonjour: \(resolved.port)")
         UserDefaults.standard.lastDiscoveredRemotePairingPort = Int(resolved.port)
         return resolved.port
     }
@@ -150,12 +150,12 @@ private func withRemotePairingRetry<T>(_ operation: () async throws -> T) async 
 
         if let newPort = await resolveDiscoveredRemotePairingPortThrottled() {
             if newPort != remotePairingPortCache {
-                debugLog("[SideStore] Operation failed with retriable error (\(error)), updating RemotePairing port from \(remotePairingPortCache) -> \(newPort) and retrying...")
+                debugLog("[Junior IPAS] Operation failed with retriable error (\(error)), updating RemotePairing port from \(remotePairingPortCache) -> \(newPort) and retrying...")
                 remotePairingPortCache = newPort
                 minimuxer.set(MinimuxerParams(remotePairingPort: newPort))
             } else {
                 // Mesma porta: reset transitorio do daemon, espera e tenta de novo.
-                debugLog("[SideStore] Operation failed with retriable error (\(error)), retrying once on same RemotePairing port \(newPort)...")
+                debugLog("[Junior IPAS] Operation failed with retriable error (\(error)), retrying once on same RemotePairing port \(newPort)...")
                 try? await Task.sleep(nanoseconds: 700_000_000)
             }
             return try await operation()
@@ -163,7 +163,7 @@ private func withRemotePairingRetry<T>(_ operation: () async throws -> T) async 
         // Bonjour nao achou: limpa porta descoberta antiga e volta ao padrao.
         if UserDefaults.standard.remotePairingPortOverride == 0,
            remotePairingPortCache != AppConstants.Minimuxer.remotePairingPort {
-            debugLog("[SideStore] Clearing stale discovered RemotePairing port \(remotePairingPortCache), back to default and retrying...")
+            debugLog("[Junior IPAS] Clearing stale discovered RemotePairing port \(remotePairingPortCache), back to default and retrying...")
             UserDefaults.standard.lastDiscoveredRemotePairingPort = 0
             remotePairingPortCache = AppConstants.Minimuxer.remotePairingPort
             minimuxer.set(MinimuxerParams(remotePairingPort: remotePairingPortCache))
@@ -183,9 +183,9 @@ public var minimuxerStatusPublisher: AnyPublisher<Result<Bool, Error>, Never> {
 }
 
 func bindConnectionConfig() async {
-    defer { debugLog("[SideStore] bindTunnelConfig() completed") }
+    defer { debugLog("[Junior IPAS] bindTunnelConfig() completed") }
 
-    debugLog("[SideStore] bindTunnelConfig() invoked")
+    debugLog("[Junior IPAS] bindTunnelConfig() invoked")
     let config = ConnectionConfig.shared
     let configBinding = ConnectionConfigBinding(
         setTunnelIfaceIp: { value in Task { @MainActor in config.tunnelIfaceIp = value } },
@@ -268,11 +268,11 @@ extension MinimuxerError {
 }
 
 func reinitializePairingData(pairingFile: String) async throws {
-    defer { debugLog("[SideStore] reinitializePairingData(pairingFile) completed") }
+    defer { debugLog("[Junior IPAS] reinitializePairingData(pairingFile) completed") }
     #if targetEnvironment(simulator)
-    debugLog("[SideStore] reinitializePairingData(pairingFile) is no-op on simulator")
+    debugLog("[Junior IPAS] reinitializePairingData(pairingFile) is no-op on simulator")
     #else
-    debugLog("[SideStore] reinitializePairingData(pairingFile) invoked")
+    debugLog("[Junior IPAS] reinitializePairingData(pairingFile) invoked")
     try await withRemotePairingRetry {
         try await minimuxer.core.reinitializePairingData(pairingFile: pairingFile)
     }
@@ -280,14 +280,14 @@ func reinitializePairingData(pairingFile: String) async throws {
 }
 
 func minimuxerStart(_ pairingFile: String, preferred: PairingProtocol? = nil) async throws {
-    defer { debugLog("[SideStore] minimuxerStart(pairingFile) completed") }
+    defer { debugLog("[Junior IPAS] minimuxerStart(pairingFile) completed") }
     #if targetEnvironment(simulator)
-    debugLog("[SideStore] minimuxerStart(pairingFile) is no-op on simulator")
+    debugLog("[Junior IPAS] minimuxerStart(pairingFile) is no-op on simulator")
     await bindConnectionConfig()
     await minimuxer.network.start()
     #else
     await bindConnectionConfig()
-    debugLog("[SideStore] minimuxerStart(pairingFile) invoked")
+    debugLog("[Junior IPAS] minimuxerStart(pairingFile) invoked")
     try await withRemotePairingRetry {
         try await minimuxer.core.start(pairingFile: pairingFile, mountPath: ddiMountPath, preferred: preferred)
     }
@@ -295,21 +295,21 @@ func minimuxerStart(_ pairingFile: String, preferred: PairingProtocol? = nil) as
 }
 
 func minimuxerStop() async throws {
-    defer { debugLog("[SideStore] minimuxerStop() completed") }
+    defer { debugLog("[Junior IPAS] minimuxerStop() completed") }
     #if targetEnvironment(simulator)
-    debugLog("[SideStore] minimuxerStop() is no-op on simulator")
+    debugLog("[Junior IPAS] minimuxerStop() is no-op on simulator")
     #else
-    debugLog("[SideStore] minimuxerStop() invoked")
+    debugLog("[Junior IPAS] minimuxerStop() invoked")
     try await minimuxer.core.stop()
     #endif
 }
 
 func installProvisioningProfiles(_ profileData: Data) async throws {
-    defer { debugLog("[SideStore] installProvisioningProfiles(profileData) completed") }
+    defer { debugLog("[Junior IPAS] installProvisioningProfiles(profileData) completed") }
     #if targetEnvironment(simulator)
-    debugLog("[SideStore] installProvisioningProfiles(profileData) is no-op on simulator")
+    debugLog("[Junior IPAS] installProvisioningProfiles(profileData) is no-op on simulator")
     #else
-    debugLog("[SideStore] installProvisioningProfiles(profileData) invoked")
+    debugLog("[Junior IPAS] installProvisioningProfiles(profileData) invoked")
     try await withRemotePairingRetry {
         try await minimuxer.core.installProvisioningProfile(profile: profileData)
     }
@@ -317,11 +317,11 @@ func installProvisioningProfiles(_ profileData: Data) async throws {
 }
 
 func removeProvisioningProfile(_ id: String) async throws {
-    defer { debugLog("[SideStore] removeProvisioningProfile(id) completed") }
+    defer { debugLog("[Junior IPAS] removeProvisioningProfile(id) completed") }
     #if targetEnvironment(simulator)
-    debugLog("[SideStore] removeProvisioningProfile(id) is no-op on simulator")
+    debugLog("[Junior IPAS] removeProvisioningProfile(id) is no-op on simulator")
     #else
-    debugLog("[SideStore] removeProvisioningProfile(id) invoked")
+    debugLog("[Junior IPAS] removeProvisioningProfile(id) invoked")
     try await withRemotePairingRetry {
         try await minimuxer.core.removeProvisioningProfile(id: id)
     }
@@ -329,11 +329,11 @@ func removeProvisioningProfile(_ id: String) async throws {
 }
 
 func removeApp(_ bundleId: String) async throws {
-    defer { debugLog("[SideStore] removeApp(bundleId) completed") }
+    defer { debugLog("[Junior IPAS] removeApp(bundleId) completed") }
     #if targetEnvironment(simulator)
-    debugLog("[SideStore] removeApp(bundleId) is no-op on simulator")
+    debugLog("[Junior IPAS] removeApp(bundleId) is no-op on simulator")
     #else
-    debugLog("[SideStore] removeApp(bundleId) invoked")
+    debugLog("[Junior IPAS] removeApp(bundleId) invoked")
     try await withRemotePairingRetry {
         try await minimuxer.core.removeApp(bundleId: bundleId)
     }
@@ -341,11 +341,11 @@ func removeApp(_ bundleId: String) async throws {
 }
 
 func sendIpaAfc(_ bundleId: String, _ rawBytes: Data) async throws {
-    defer { debugLog("[SideStore] sendIpaAfc(bundleId, rawBytes) completed") }
+    defer { debugLog("[Junior IPAS] sendIpaAfc(bundleId, rawBytes) completed") }
     #if targetEnvironment(simulator)
-    debugLog("[SideStore] sendIpaAfc(bundleId, rawBytes) is no-op on simulator")
+    debugLog("[Junior IPAS] sendIpaAfc(bundleId, rawBytes) is no-op on simulator")
     #else
-    debugLog("[SideStore] sendIpaAfc(bundleId, rawBytes) invoked")
+    debugLog("[Junior IPAS] sendIpaAfc(bundleId, rawBytes) invoked")
     try await withRemotePairingRetry {
         try await minimuxer.core.sendIpaAfc(bundleId: bundleId, ipaBytes: rawBytes)
     }
@@ -353,11 +353,11 @@ func sendIpaAfc(_ bundleId: String, _ rawBytes: Data) async throws {
 }
 
 func sendAppBundleAfc(_ bundleId: String, at appURL: URL) async throws {
-    defer { debugLog("[SideStore] sendAppBundleAfc(bundleId, appURL) completed") }
+    defer { debugLog("[Junior IPAS] sendAppBundleAfc(bundleId, appURL) completed") }
     #if targetEnvironment(simulator)
-    debugLog("[SideStore] sendAppBundleAfc(bundleId, appURL) is no-op on simulator")
+    debugLog("[Junior IPAS] sendAppBundleAfc(bundleId, appURL) is no-op on simulator")
     #else
-    debugLog("[SideStore] sendAppBundleAfc(bundleId, appURL) invoked")
+    debugLog("[Junior IPAS] sendAppBundleAfc(bundleId, appURL) invoked")
     try await withRemotePairingRetry {
         try await minimuxer.core.sendAppBundleAfc(bundleId: bundleId, appURL: appURL)
     }
@@ -365,11 +365,11 @@ func sendAppBundleAfc(_ bundleId: String, at appURL: URL) async throws {
 }
 
 func installIPA(_ bundleId: String) async throws {
-    defer { debugLog("[SideStore] installIPA(bundleId) completed") }
+    defer { debugLog("[Junior IPAS] installIPA(bundleId) completed") }
     #if targetEnvironment(simulator)
-    debugLog("[SideStore] installIPA(bundleId) is no-op on simulator")
+    debugLog("[Junior IPAS] installIPA(bundleId) is no-op on simulator")
     #else
-    debugLog("[SideStore] installIPA(bundleId) invoked")
+    debugLog("[Junior IPAS] installIPA(bundleId) invoked")
     try await withRemotePairingRetry {
         try await minimuxer.core.installIpa(bundleId: bundleId)
     }
@@ -377,11 +377,11 @@ func installIPA(_ bundleId: String) async throws {
 }
 
 func installAppBundle(_ bundleId: String, appName: String) async throws {
-    defer { debugLog("[SideStore] installAppBundle(bundleId, appName) completed") }
+    defer { debugLog("[Junior IPAS] installAppBundle(bundleId, appName) completed") }
     #if targetEnvironment(simulator)
-    debugLog("[SideStore] installAppBundle(bundleId, appName) is no-op on simulator")
+    debugLog("[Junior IPAS] installAppBundle(bundleId, appName) is no-op on simulator")
     #else
-    debugLog("[SideStore] installAppBundle(bundleId, appName) invoked")
+    debugLog("[Junior IPAS] installAppBundle(bundleId, appName) invoked")
     try await withRemotePairingRetry {
         try await minimuxer.core.installAppBundle(bundleId: bundleId, appName: appName)
     }
@@ -390,17 +390,17 @@ func installAppBundle(_ bundleId: String, appName: String) async throws {
 
 @discardableResult
 func fetchUDID(forceLive: Bool = false) async throws -> String {
-    defer { debugLog("[SideStore] fetchUDID() completed") }
+    defer { debugLog("[Junior IPAS] fetchUDID() completed") }
     #if targetEnvironment(simulator)
-    debugLog("[SideStore] fetchUDID() is no-op on simulator")
+    debugLog("[Junior IPAS] fetchUDID() is no-op on simulator")
     return "00008030-001234567890ABCD"
     
     #else
     if !forceLive, let cachedUDID = Keychain.shared.deviceUDID, !cachedUDID.isEmpty {
-        debugLog("[SideStore] fetchUDID() returning cached UDID from Keychain: \(cachedUDID)")
+        debugLog("[Junior IPAS] fetchUDID() returning cached UDID from Keychain: \(cachedUDID)")
         return cachedUDID
     }
-    debugLog("[SideStore] fetchUDID() invoked (forceLive: \(forceLive))")
+    debugLog("[Junior IPAS] fetchUDID() invoked (forceLive: \(forceLive))")
     return try await withRemotePairingRetry {
         let udid = try await minimuxer.core.fetchUDID()
         guard !udid.isEmpty else {
@@ -419,11 +419,11 @@ func safeFetchUDID(forceLive: Bool = false) async throws -> String {
 }
 
 func debugApp(_ appId: String) async throws {
-    defer { debugLog("[SideStore] debugApp(appId) completed") }
+    defer { debugLog("[Junior IPAS] debugApp(appId) completed") }
     #if targetEnvironment(simulator)
-    debugLog("[SideStore] debugApp(appId) is no-op on simulator")
+    debugLog("[Junior IPAS] debugApp(appId) is no-op on simulator")
     #else
-    debugLog("[SideStore] debugApp(appId) invoked")
+    debugLog("[Junior IPAS] debugApp(appId) invoked")
     try await withRemotePairingRetry {
         try await minimuxer.core.debugApp(appId: appId)
     }
@@ -436,11 +436,11 @@ func safeDebugApp(_ appId: String) async throws {
 }
 
 func attachDebugger(_ pid: UInt32) async throws {
-    defer { debugLog("[SideStore] attachDebugger(pid) completed") }
+    defer { debugLog("[Junior IPAS] attachDebugger(pid) completed") }
     #if targetEnvironment(simulator)
-    debugLog("[SideStore] attachDebugger(pid) is no-op on simulator")
+    debugLog("[Junior IPAS] attachDebugger(pid) is no-op on simulator")
     #else
-    debugLog("[SideStore] attachDebugger(pid) invoked")
+    debugLog("[Junior IPAS] attachDebugger(pid) invoked")
     try await withRemotePairingRetry {
         try await minimuxer.core.attachDebugger(pid: pid)
     }
@@ -453,12 +453,12 @@ func safeAttachDebugger(_ pid: UInt32) async throws {
 }
 
 func dumpProfiles(_ docsPath: String, mode: ProfileDumpMode = .zip) async throws -> String {
-    defer { debugLog("[SideStore] dumpProfiles(docsPath) completed") }
+    defer { debugLog("[Junior IPAS] dumpProfiles(docsPath) completed") }
     #if targetEnvironment(simulator)
-    debugLog("[SideStore] dumpProfiles(docsPath) is no-op on simulator")
+    debugLog("[Junior IPAS] dumpProfiles(docsPath) is no-op on simulator")
     return ""
     #else
-    debugLog("[SideStore] dumpProfiles(docsPath) invoked")
+    debugLog("[Junior IPAS] dumpProfiles(docsPath) invoked")
     return try await withRemotePairingRetry {
         try await minimuxer.core.dumpProfiles(docsPath: docsPath, mode: mode)
     }
@@ -471,8 +471,8 @@ func safeDumpProfiles(_ docsPath: String, mode: ProfileDumpMode = .zip) async th
 }
 
 func minimuxerSetLogging(_ enabled: Bool) {
-    defer { debugLog("[SideStore] minimuxerSetLogging(enabled) completed") }
-    debugLog("[SideStore] minimuxerSetLogging(enabled) invoked")
+    defer { debugLog("[Junior IPAS] minimuxerSetLogging(enabled) completed") }
+    debugLog("[Junior IPAS] minimuxerSetLogging(enabled) invoked")
     #if !targetEnvironment(simulator)
     minimuxer.core.setLogging(enabled)
     #endif
@@ -487,8 +487,8 @@ public func minimuxerGetDeviceProbeTimeout() -> Int {
 }
 
 public func minimuxerSetDeviceProbeTimeout(_ timeoutMs: Int) {
-    defer { debugLog("[SideStore] minimuxerSetDeviceProbeTimeout(\(timeoutMs)) completed") }
-    debugLog("[SideStore] minimuxerSetDeviceProbeTimeout(\(timeoutMs)) invoked")
+    defer { debugLog("[Junior IPAS] minimuxerSetDeviceProbeTimeout(\(timeoutMs)) completed") }
+    debugLog("[Junior IPAS] minimuxerSetDeviceProbeTimeout(\(timeoutMs)) invoked")
     deviceProbeTimeoutCache = timeoutMs
     UserDefaults.standard.deviceProbeTimeoutOverride = (timeoutMs == AppConstants.Minimuxer.defaultTCPProbeTimeoutMs) ? 0 : timeoutMs
     #if !targetEnvironment(simulator)
@@ -504,12 +504,12 @@ extension Result {
 }
 
 func minimuxerSwitchPairingProtocol(to proto: PairingProtocol) async throws {
-    defer { debugLog("[SideStore] minimuxerSwitchPairingProtocol(.\(proto)) completed") }
-    debugLog("[SideStore] minimuxerSwitchPairingProtocol(.\(proto)) invoked")
+    defer { debugLog("[Junior IPAS] minimuxerSwitchPairingProtocol(.\(proto)) completed") }
+    debugLog("[Junior IPAS] minimuxerSwitchPairingProtocol(.\(proto)) invoked")
     PairingFileManager.shared.persistedActiveProtocol = proto
     #if !targetEnvironment(simulator)
     try await withRemotePairingRetry {
-        debugLog("[SideStore] switchPairingProtocol(to: \(proto.rawValue)) entered")
+        debugLog("[Junior IPAS] switchPairingProtocol(to: \(proto.rawValue)) entered")
         guard let pf = PairingFileManager.shared.fetchPairingFile(for: proto) else {
             throw MinimuxerError.pairingNotLoaded("Missing pairing file for \(proto.rawValue)")
         }

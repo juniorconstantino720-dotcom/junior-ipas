@@ -7,6 +7,7 @@
 //
 
 import Foundation
+import Network
 import UniformTypeIdentifiers
 import SideSign
 
@@ -21,10 +22,41 @@ final class DownloadAppOperation: BasePipelineOperation<InstallAppOperationConte
     private let session = URLSession(configuration: .default)
     private let temporaryDirectory = FileManager.default.uniqueTemporaryURL()
     private var activeDownloadTask: URLSessionDownloadTask?
+    // Junior IPAS (build 21): cache/resume/pre-checagens, sem tocar login/tunel.
+    private var expectedSize: Int64 = 0
+    private var downloadedFromCache = false
 
     override func cancel() {
         super.cancel()
-        self.activeDownloadTask?.cancel()
+        if let task = self.activeDownloadTask, let url = task.originalRequest?.url {
+            let resumeURL = Self.resumeDataURL(for: url)
+            task.cancel(byProducingResumeData: { data in
+                if let data { try? data.write(to: resumeURL, options: .atomic) }
+            })
+        } else {
+            self.activeDownloadTask?.cancel()
+        }
+    }
+
+    private static var cacheDirectory: URL {
+        let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first ?? FileManager.default.temporaryDirectory
+        let dir = base.appendingPathComponent("JuniorIPASDownloads", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    private static func cacheKey(for url: URL, bundleIdentifier: String, expectedSize: Int64) -> String {
+        var hash: UInt64 = 5381
+        for byte in url.absoluteString.utf8 { hash = hash &* 33 &+ UInt64(byte) }
+        let safeBundle = bundleIdentifier.replacingOccurrences(of: "/", with: "_")
+        return "\(safeBundle)-\(expectedSize)-\(String(hash, radix: 16))"
+    }
+
+    private static func resumeDataURL(for url: URL) -> URL {
+        // Chave so pela URL: o cancel() nao conhece o tamanho esperado.
+        var hash: UInt64 = 5381
+        for byte in url.absoluteString.utf8 { hash = hash &* 33 &+ UInt64(byte) }
+        return cacheDirectory.appendingPathComponent("resume-\(String(hash, radix: 16)).data")
     }
 
     init(app: AppProtocol, destinationURL: URL, context: InstallAppOperationContext) throws {
@@ -77,6 +109,7 @@ final class DownloadAppOperation: BasePipelineOperation<InstallAppOperationConte
             }
 
             if let appVersion {
+                self.expectedSize = appVersion.size
                 try self.verify(appVersion)
                 
                 // set release Track for install/update
@@ -174,7 +207,7 @@ final class DownloadAppOperation: BasePipelineOperation<InstallAppOperationConte
         }
         
         defer {
-            if !sourceURL.isFileURL && FileManager.default.fileExists(atPath: fileURL.path) {
+            if !sourceURL.isFileURL && !self.downloadedFromCache && FileManager.default.fileExists(atPath: fileURL.path) {
                 try? FileManager.default.removeItem(at: fileURL)
             }
         }
@@ -210,8 +243,8 @@ final class DownloadAppOperation: BasePipelineOperation<InstallAppOperationConte
             throw OperationError.missingAppBundle(reason: "Could not load unzipped app bundle at '\(appBundleURL.lastPathComponent)'")
         }
 
-        // perform cleanup of the temp files
-        if !sourceURL.isFileURL && FileManager.default.fileExists(atPath: fileURL.path) {
+        // perform cleanup of the temp files (cache do Junior IPAS fica p/ retry nao re-baixar)
+        if !sourceURL.isFileURL && !self.downloadedFromCache && FileManager.default.fileExists(atPath: fileURL.path) {
             verboseLog("[DownloadAppOperation] Removing downloaded temp file at: \(fileURL.path)")
             do {
                 try FileManager.default.removeItem(at: fileURL)
@@ -224,19 +257,105 @@ final class DownloadAppOperation: BasePipelineOperation<InstallAppOperationConte
     }
     
     func downloadFile(from downloadURL: URL) async throws -> URL {
-        debugLog("[DownloadAppOperation] download started: \(downloadURL)")
-        let fileURL: URL = try await withCheckedThrowingContinuation { continuation in
+        debugLog("[JuniorIPAS] Download iniciado: \(downloadURL)")
+        try await self.precheckDownload(expectedSize: self.expectedSize)
+
+        let key = Self.cacheKey(for: downloadURL, bundleIdentifier: self.bundleIdentifier, expectedSize: self.expectedSize)
+        let cacheURL = Self.cacheDirectory.appendingPathComponent(key + ".ipa")
+        if let attrs = try? FileManager.default.attributesOfItem(atPath: cacheURL.path),
+           let cachedSize = attrs[.size] as? Int64, cachedSize > 1_000_000,
+           self.expectedSize <= 0 || cachedSize == self.expectedSize {
+            debugLog("[JuniorIPAS] IPA ja em cache (\(ByteCountFormatter.string(fromByteCount: cachedSize, countStyle: .file))), sem re-baixar.")
+            self.downloadedFromCache = true
+            self.setProgress(75)
+            return cacheURL
+        }
+
+        var lastError: Error?
+        for attempt in 1...3 {
+            if self.isCancelled { throw OperationError.cancelled }
+            do {
+                let fileURL = try await self.downloadOnce(from: downloadURL, cacheURL: cacheURL)
+                self.downloadedFromCache = true
+                self.pruneDownloadCache(keeping: cacheURL)
+                self.setProgress(75)
+                return fileURL
+            } catch let error as NSError {
+                lastError = error
+                let retryable = error.domain == NSURLErrorDomain && error.code != NSURLErrorCancelled
+                debugLog("[JuniorIPAS] Download tentativa \(attempt) falhou: \(error.localizedDescription)")
+                guard retryable, attempt < 3 else { break }
+                try await Task.sleep(nanoseconds: UInt64(attempt) * 2_000_000_000)
+            }
+        }
+        throw lastError ?? OperationError.noConnection(reason: "Não foi possível baixar o IPA. Verifique a internet e tente de novo.")
+    }
+
+    private func downloadOnce(from downloadURL: URL, cacheURL: URL) async throws -> URL {
+        try await withCheckedThrowingContinuation { continuation in
             let delegate = DownloadProgressDelegate(progress: self.progress) { result in
                 continuation.resume(with: result)
             }
-            let session = URLSession(configuration: .default, delegate: delegate, delegateQueue: nil)
-            let task = session.downloadTask(with: downloadURL)
+            delegate.cacheURL = cacheURL
+            delegate.resumeDataURL = Self.resumeDataURL(for: downloadURL)
+            let config = URLSessionConfiguration.background(withIdentifier: "com.junioripas.download." + cacheURL.deletingPathExtension().lastPathComponent)
+            config.waitsForConnectivity = true
+            config.timeoutIntervalForResource = 60 * 60
+            config.httpMaximumConnectionsPerHost = 6
+            config.allowsCellularAccess = true
+            config.networkServiceType = .responsiveData
+            let session = URLSession(configuration: config, delegate: delegate, delegateQueue: nil)
+            let task: URLSessionDownloadTask
+            if let resumeData = try? Data(contentsOf: Self.resumeDataURL(for: downloadURL)), !resumeData.isEmpty {
+                debugLog("[JuniorIPAS] Retomando download de onde parou.")
+                task = session.downloadTask(withResumeData: resumeData)
+            } else {
+                var request = URLRequest(url: downloadURL)
+                request.cachePolicy = .reloadIgnoringLocalCacheData
+                task = session.downloadTask(with: request)
+            }
             delegate.task = task
             self.activeDownloadTask = task
             task.resume()
         }
-        self.setProgress(75)
-        return fileURL
+    }
+
+    // Pre-checagens claras (so leitura; nao altera login nem LocalDevVPN/tunel).
+    private func precheckDownload(expectedSize: Int64) async throws {
+        let path = await withCheckedContinuation { (continuation: CheckedContinuation<NWPath, Never>) in
+            let monitor = NWPathMonitor()
+            var resumed = false
+            monitor.pathUpdateHandler = { path in
+                guard !resumed else { return }
+                resumed = true
+                monitor.cancel()
+                continuation.resume(returning: path)
+            }
+            monitor.start(queue: DispatchQueue.global(qos: .utility))
+        }
+        guard path.status == .satisfied else {
+            throw OperationError.noConnection(reason: "Sem internet para baixar. Conecte no Wi-Fi e tente de novo.")
+        }
+        let viaWiFi = path.usesInterfaceType(.wifi)
+        var installedCount = 0
+        let context = DatabaseManager.shared.viewContext
+        context.performAndWait {
+            installedCount = (try? context.count(for: InstalledApp.fetchRequest())) ?? 0
+        }
+        debugLog("[JuniorIPAS] Pre-checagem: internet \(viaWiFi ? "Wi-Fi" : "celular/outra"), apps instalados \(installedCount) (limite conta gratuita: 3 slots / 10 App IDs por semana).")
+        if expectedSize > 0,
+           let free = try? URL(fileURLWithPath: NSHomeDirectory()).resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage,
+           free < expectedSize * 2 {
+            throw OperationError.invalidParameters("Espaço livre insuficiente para baixar e instalar (precisa de ~\(ByteCountFormatter.string(fromByteCount: expectedSize * 2, countStyle: .file))). Libere espaço e tente de novo.")
+        }
+    }
+
+    private func pruneDownloadCache(keeping keepURL: URL) {
+        let dir = Self.cacheDirectory
+        guard let files = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey]) else { return }
+        let ipas = files.filter { $0.pathExtension == "ipa" && $0 != keepURL }
+            .sorted { (try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast > (try? $1.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast }
+        for old in ipas.dropFirst(2) { try? FileManager.default.removeItem(at: old) }
     }
     
     
@@ -323,6 +442,10 @@ extension DownloadAppOperation {
 private final class DownloadProgressDelegate: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
     let progress: Progress
     weak var task: URLSessionDownloadTask?
+    var cacheURL: URL?
+    var resumeDataURL: URL?
+    private var startTime = CFAbsoluteTimeGetCurrent()
+    private var startBytes: Int64 = -1
     private var lastLoggedPercent: Int = -1
     private var lastLogTime: CFAbsoluteTime = 0
     private var continuation: ((Result<URL, Error>) -> Void)?
@@ -344,7 +467,12 @@ private final class DownloadProgressDelegate: NSObject, URLSessionDownloadDelega
             if percent != self.lastLoggedPercent && (now - self.lastLogTime >= 0.3 || percent == 100) {
                 self.lastLoggedPercent = percent
                 self.lastLogTime = now
-                debugLog("[DownloadAppOperation] Download transfer: \(percent)% (\(ByteCountFormatter.string(fromByteCount: totalBytesWritten, countStyle: .file)) / \(ByteCountFormatter.string(fromByteCount: totalBytesExpectedToWrite, countStyle: .file)))")
+                if self.startBytes < 0 { self.startBytes = totalBytesWritten; self.startTime = now }
+                let elapsed = max(0.1, now - self.startTime)
+                let speed = Double(totalBytesWritten - self.startBytes) / elapsed
+                let remaining = speed > 0 ? Double(totalBytesExpectedToWrite - totalBytesWritten) / speed : 0
+                self.progress.additionalDescription = "\(ByteCountFormatter.string(fromByteCount: Int64(speed), countStyle: .file))/s • faltam ~\(Int(remaining))s"
+                debugLog("[JuniorIPAS] Baixando \(percent)% (\(ByteCountFormatter.string(fromByteCount: totalBytesWritten, countStyle: .file)) / \(ByteCountFormatter.string(fromByteCount: totalBytesExpectedToWrite, countStyle: .file))) a \(ByteCountFormatter.string(fromByteCount: Int64(speed), countStyle: .file))/s, faltam ~\(Int(remaining))s")
             }
         } else {
             let mbWritten = Double(totalBytesWritten) / (1024.0 * 1024.0)
@@ -364,17 +492,15 @@ private final class DownloadProgressDelegate: NSObject, URLSessionDownloadDelega
         defer { session.finishTasksAndInvalidate() }
         if let resp = downloadTask.response as? HTTPURLResponse {
             debugLog("[DownloadAppOperation] downloadFile: completed with status \(resp.statusCode) at \(location.path)")
-            if resp.statusCode == 403 {
-                finish(with: .failure(URLError(.noPermissionsToReadFile)))
-                return
-            }
-            if resp.statusCode == 404 {
-                let error = CocoaError(.fileNoSuchFile, userInfo: [NSURLErrorKey: downloadTask.originalRequest?.url ?? location])
-                finish(with: .failure(error))
+            if resp.statusCode >= 400 {
+                let reason = resp.statusCode == 404 ? "IPA não encontrado no servidor (404). A source pode estar desatualizada." : "Servidor recusou o download (HTTP \(resp.statusCode)). Tente de novo em instantes."
+                finish(with: .failure(OperationError.invalidResponse(reason: reason)))
                 return
             }
         }
-        let tempDestination = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".tmp")
+        let tempDestination = self.cacheURL ?? FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".tmp")
+        if FileManager.default.fileExists(atPath: tempDestination.path) { try? FileManager.default.removeItem(at: tempDestination) }
+        if let resumeDataURL { try? FileManager.default.removeItem(at: resumeDataURL) }
         do {
             try FileManager.default.moveItem(at: location, to: tempDestination)
             finish(with: .success(tempDestination))
@@ -385,9 +511,17 @@ private final class DownloadProgressDelegate: NSObject, URLSessionDownloadDelega
     
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         if let error = error {
+            if let resumeData = (error as NSError).userInfo[NSURLSessionDownloadTaskResumeData] as? Data, let resumeDataURL {
+                try? resumeData.write(to: resumeDataURL, options: .atomic)
+                debugLog("[JuniorIPAS] Download interrompido; progresso salvo para retomar.")
+            }
             session.invalidateAndCancel()
             finish(with: .failure(error))
         }
+    }
+
+    func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
+        NotificationCenter.default.post(name: Notification.Name("JuniorIPASBackgroundDownloadFinished"), object: nil)
     }
     
     private func finish(with result: Result<URL, Error>) {

@@ -207,7 +207,7 @@ def build():
     )
     run("make fakesign | tee -a build/logs/build.log")
     run("make ipa | tee -a build/logs/build.log")
-    run("zip -r -9 ./SideStore.dSYMs.zip ./SideStore.xcarchive/dSYMs")
+    run("zip -r -9 ./JuniorIPAS.dSYMs.zip ./SideStore.xcarchive/dSYMs")
 
 # ----------------------------------------------------------
 # TESTS BUILD
@@ -502,7 +502,7 @@ def upload_release(release_name, release_tag, commit_sha, repo, upstream_tag_rec
 
     run(
         f'gh release upload "{release_tag}" '
-        f'JuniorIPAS.ipa SideStore.dSYMs.zip build-logs.zip '
+        f'JuniorIPAS.ipa JuniorIPAS.dSYMs.zip build-logs.zip '
         f'--clobber'
     )
 

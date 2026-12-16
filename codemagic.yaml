@@ -48,5 +48,5 @@ workflows:
           fi
     artifacts:
       - JuniorIPAS.ipa
-      - SideStore.dSYMs.zip
+      - JuniorIPAS.dSYMs.zip
       - build/logs/*.log

@@ -170,7 +170,7 @@ BUNDLE_ID_SUFFIX ?=
 # Common build settings for xcodebuild
 COMMON_BUILD_SETTINGS = \
 	-project AltStore.xcodeproj \
-	-scheme SideStore \
+	-scheme JuniorIPAS \
 	-sdk iphoneos \
 	-configuration $(BUILD_CONFIG) \
 	CODE_SIGNING_REQUIRED=NO \
@@ -247,7 +247,7 @@ sim-boot-check:
 
 clean-build:
 	@echo "Cleaning build artifacts..."
-	@xcodebuild clean -project AltStore.xcodeproj -scheme SideStore
+	@xcodebuild clean -project AltStore.xcodeproj -scheme JuniorIPAS
 
 fakesign-apps:
 	ldid -SAltStore/Resources/ReleaseEntitlements.plist SideStore.xcarchive/Products/Applications/SideStore.app/SideStore
