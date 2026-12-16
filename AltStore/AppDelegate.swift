@@ -269,11 +269,14 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
             debugLog("[JuniorIPAS][Auto] BGAppRefreshTask acordou; switch=\(UserDefaults.standard.isAutoUpdateExperimentalEnabled)")
             guard UserDefaults.standard.isAutoUpdateExperimentalEnabled else { refreshTask.setTaskCompleted(success: true); return }
             refreshTask.expirationHandler = { debugLog("[JuniorIPAS][Auto] BGAppRefreshTask expirou (iOS).") }
-            AppManager.shared.fetchSources { _ in
-                // fetchSources ja dispara autoUpdateAppsIfEnabled; da tempo do
-                // download em background session seguir minimizado.
-                DispatchQueue.main.asyncAfter(deadline: .now() + 25) {
-                    refreshTask.setTaskCompleted(success: true)
+            // Tempo estendido (audio keep-alive existente) + download em
+            // background session: segue minimizado; instalar exige VPN ligada.
+            BackgroundTaskManager.shared.performExtendedBackgroundTask { _, finish in
+                AppManager.shared.fetchSources { _ in
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 25) {
+                        finish()
+                        refreshTask.setTaskCompleted(success: true)
+                    }
                 }
             }
         }
