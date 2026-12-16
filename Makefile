@@ -250,19 +250,19 @@ clean-build:
 	@xcodebuild clean -project AltStore.xcodeproj -scheme JuniorIPAS
 
 fakesign-apps:
-	ldid -SAltStore/Resources/ReleaseEntitlements.plist SideStore.xcarchive/Products/Applications/SideStore.app/SideStore
-	ldid -SAltWidget/Resources/ReleaseEntitlements.plist SideStore.xcarchive/Products/Applications/SideStore.app/PlugIns/AltWidgetExtension.appex/AltWidgetExtension
+	ldid -SAltStore/Resources/ReleaseEntitlements.plist SideStore.xcarchive/Products/Applications/JuniorIPAS.app/JuniorIPAS
+	ldid -SAltWidget/Resources/ReleaseEntitlements.plist SideStore.xcarchive/Products/Applications/JuniorIPAS.app/PlugIns/AltWidgetExtension.appex/AltWidgetExtension
 
 fakesign-sidebackup:	
 	@echo ''
 	@echo "fake-signing sidebackup even though it will get resigned, only to retain its entitlements (appGroups)"
-	unzip -q -o SideStore.xcarchive/Products/Applications/SideStore.app/SideBackup.ipa -d SideStore.xcarchive/Products/Applications/SideStore.app/
-	ldid -SSideBackup/SideBackup.entitlements SideStore.xcarchive/Products/Applications/SideStore.app/Payload/SideBackup.app/SideBackup
-	pushd "SideStore.xcarchive/Products/Applications/SideStore.app/"  > /dev/null; \
+	unzip -q -o SideStore.xcarchive/Products/Applications/JuniorIPAS.app/SideBackup.ipa -d SideStore.xcarchive/Products/Applications/JuniorIPAS.app/
+	ldid -SSideBackup/SideBackup.entitlements SideStore.xcarchive/Products/Applications/JuniorIPAS.app/Payload/SideBackup.app/SideBackup
+	pushd "SideStore.xcarchive/Products/Applications/JuniorIPAS.app/"  > /dev/null; \
 	rm -f     SideBackup.ipa; \
 	zip -r SideBackup.ipa Payload; \
 	popd  > /dev/null
-	@rm -rf SideStore.xcarchive/Products/Applications/SideStore.app/Payload
+	@rm -rf SideStore.xcarchive/Products/Applications/JuniorIPAS.app/Payload
 
 fakesign: fakesign-apps fakesign-sidebackup				
 
@@ -271,7 +271,7 @@ ipa:
 	@echo ''
 	@echo "fake-signing sidestore"
 	mkdir -p Payload/JuniorIPAS.app
-	cp -R SideStore.xcarchive/Products/Applications/SideStore.app/ Payload/JuniorIPAS.app/
+	cp -R SideStore.xcarchive/Products/Applications/JuniorIPAS.app/ Payload/JuniorIPAS.app/
 	rm -f     JuniorIPAS.ipa
 	zip -r JuniorIPAS.ipa Payload
 	rm -rf Payload*/
