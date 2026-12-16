@@ -687,12 +687,27 @@ final class AppManager: ObservableObject, @unchecked Sendable
     // MARK: - Junior IPAS: atualizacao automatica (experimental)
     private static var isAutoUpdating = false
     private static let autoUpdateLock = NSLock()
+    // Ultimo estado do auto-update, para a UI nao dizer "atualizando"
+    // quando na verdade esta em cooldown/erro/ja rodando.
+    private static var _autoUpdateStatusText: String?
+    static var autoUpdateStatusText: String? {
+        get { autoUpdateLock.withLock { _autoUpdateStatusText } }
+        set { autoUpdateLock.withLock { _autoUpdateStatusText = newValue } }
+    }
 
-    func autoUpdateAppsIfEnabled(presentingViewController: UIViewController? = nil)
+    func autoUpdateAppsIfEnabled(presentingViewController: UIViewController? = nil, announceStatus: Bool = false)
     {
         guard UserDefaults.standard.isAutoUpdateExperimentalEnabled else { return }
         Self.autoUpdateLock.lock()
-        if Self.isAutoUpdating { Self.autoUpdateLock.unlock(); return }
+        if Self.isAutoUpdating {
+            Self.autoUpdateLock.unlock()
+            if announceStatus, let presenter = presentingViewController {
+                Task { @MainActor in
+                    ToastView(text: "Auto-update já está rodando", detailText: Self.autoUpdateStatusText ?? "Progresso no botão UPDATE.").show(in: presenter)
+                }
+            }
+            return
+        }
         Self.isAutoUpdating = true
         Self.autoUpdateLock.unlock()
 
@@ -708,6 +723,7 @@ final class AppManager: ObservableObject, @unchecked Sendable
             let updates = (try? context.fetch(InstalledApp.supportedUpdatesFetchRequest())) ?? []
             let failureDates = UserDefaults.standard.autoUpdateFailureDates
             var pending: [(app: InstalledApp, key: String)] = []
+            var cooldownRemaining: TimeInterval = 0
             for app in updates
             {
                 // Nunca o proprio Junior IPAS: ele nao se substitui rodando.
@@ -715,11 +731,30 @@ final class AppManager: ObservableObject, @unchecked Sendable
                       app.bundleIdentifier != "com.junioripas.app",
                       let latest = app.storeApp?.latestSupportedVersion, latest.isSupported else { continue }
                 let key = "\(app.bundleIdentifier)-\(latest.version)-\(latest.buildVersion ?? "")"
-                // Falha nao bloqueia p/ sempre: cooldown de 5 min e retenta
-                // no proximo fetch/abertura. (A marca antiga da 0717 e ignorada.)
-                if let failedAt = failureDates[key], Date().timeIntervalSince(failedAt) < 5 * 60 { continue }
-                if self.installationProgress(for: app) != nil { continue }
+                // Falha nao bloqueia p/ sempre: cooldown curto de 60s e
+                // retenta no proximo fetch/abertura/pull-to-refresh.
+                if let failedAt = failureDates[key] {
+                    let remaining = 60 - Date().timeIntervalSince(failedAt)
+                    if remaining > 0 { cooldownRemaining = max(cooldownRemaining, remaining); continue }
+                }
+                if self.installationProgress(for: app) != nil {
+                    // Ja tem instalacao em andamento (auto ou manual):
+                    // status visivel em vez de pular em silencio.
+                    cooldownRemaining = max(cooldownRemaining, 1)
+                    continue
+                }
                 pending.append((app, key))
+            }
+            if pending.isEmpty {
+                if cooldownRemaining > 0 {
+                    Self.autoUpdateStatusText = "Auto-update tenta de novo em \(Int(cooldownRemaining.rounded()))s (falhou antes ou já está instalando)."
+                } else {
+                    Self.autoUpdateStatusText = nil
+                }
+                if announceStatus, cooldownRemaining > 0, let presenter = presentingViewController ?? Self.topViewController() {
+                    ToastView(text: "Auto-update em espera", detailText: Self.autoUpdateStatusText).show(in: presenter)
+                }
+                return
             }
             for item in pending
             {
@@ -732,6 +767,7 @@ final class AppManager: ObservableObject, @unchecked Sendable
                     toast.preferredDuration = 12
                     toast.show(in: presenter)
                 }
+                Self.autoUpdateStatusText = "Atualizando \(item.app.name) sozinho…"
                 NotificationCenter.default.post(name: AppManager.autoUpdateDidChangeNotification, object: self)
                 debugLog("[JuniorIPAS] Auto-update: \(item.app.name) (\(item.key))")
                 let result: Result<InstalledApp, Error> = await withCheckedContinuation { continuation in
@@ -739,8 +775,9 @@ final class AppManager: ObservableObject, @unchecked Sendable
                     let progress = self.update(item.app, presentingViewController: presenter) { result in
                         if resumeGuard.tryResume() { continuation.resume(returning: result) }
                     }
-                    // Watchdog anti-trava: 5 min sem progresso avisa; 10 min
-                    // cancela e devolve erro visivel (retry apos cooldown).
+                    // Watchdog anti-trava rapido: avisa com 45s sem progresso;
+                    // cancela com 90s se nunca comecou (fracao ~0) ou 240s
+                    // travado no meio, devolvendo erro visivel p/ retry.
                     // Download lento com progresso avancando nao e cancelado.
                     let appName = item.app.name
                     Task.detached {
@@ -759,23 +796,26 @@ final class AppManager: ObservableObject, @unchecked Sendable
                                 continue
                             }
                             stalledSeconds += 10
-                            if stalledSeconds >= 300 && !warned
+                            if stalledSeconds >= 45 && !warned
                             {
                                 warned = true
                                 await MainActor.run {
                                     if let top = AppManager.topViewController()
                                     {
-                                        ToastView(text: "Auto-update demorando: \(appName)", detailText: "Sem progresso há 5 min. Se travar, erro aparece aqui e tenta de novo.").show(in: top)
+                                        ToastView(text: "Auto-update demorando: \(appName)", detailText: "Sem progresso há 45s. Se travar, erro aparece aqui e tenta de novo.").show(in: top)
                                     }
                                 }
                             }
-                            if stalledSeconds >= 600
+                            // Nunca comecou (minimuxer/prompt travado): cancela
+                            // rapido. Comecou e travou no meio: mais paciencia.
+                            let stallLimit = fraction <= 0.01 ? 90 : 240
+                            if stalledSeconds >= stallLimit
                             {
                                 progress.cancel()
-                                try? await Task.sleep(nanoseconds: 60_000_000_000)
+                                try? await Task.sleep(nanoseconds: 15_000_000_000)
                                 if resumeGuard.tryResume()
                                 {
-                                    continuation.resume(returning: .failure(OperationError.invalidParameters("Auto-update travou sem progresso por 10 min e foi cancelado. Tenta de novo em 5 min ou toque em UPDATE.")))
+                                    continuation.resume(returning: .failure(OperationError.invalidParameters("Auto-update travou sem progresso e foi cancelado. Tenta de novo em 1 min ou toque em UPDATE.")))
                                 }
                                 return
                             }
@@ -790,6 +830,7 @@ final class AppManager: ObservableObject, @unchecked Sendable
                     failures[item.key] = nil
                     UserDefaults.standard.autoUpdateFailureDates = failures
                     UserDefaults.standard.autoUpdateAttemptedVersions = UserDefaults.standard.autoUpdateAttemptedVersions.filter { $0 != item.key }
+                    Self.autoUpdateStatusText = nil
                     debugLog("[JuniorIPAS] Auto-update ok: \(item.app.name)")
                     if let presenter = presentingViewController ?? Self.topViewController()
                     {
@@ -799,10 +840,11 @@ final class AppManager: ObservableObject, @unchecked Sendable
                     var failures = UserDefaults.standard.autoUpdateFailureDates
                     failures[item.key] = Date()
                     UserDefaults.standard.autoUpdateFailureDates = failures
+                    Self.autoUpdateStatusText = "Auto-update falhou: \(error.localizedDescription)"
                     debugLog("[JuniorIPAS] Auto-update falhou \(item.app.name): \(error)")
                     if let presenter = presentingViewController ?? Self.topViewController()
                     {
-                        ToastView(text: "Auto-update falhou: \(item.app.name)", detailText: "Tenta de novo em 5 min ou toque em UPDATE. \(error.localizedDescription)", opensLog: true).show(in: presenter)
+                        ToastView(text: "Auto-update falhou: \(item.app.name)", detailText: "Tenta de novo em 1 min ou toque em UPDATE. Toque aqui p/ ver o log. \(error.localizedDescription)", opensLog: true).show(in: presenter)
                     }
                 }
             }

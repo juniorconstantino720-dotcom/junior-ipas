@@ -143,6 +143,17 @@ final class PipelineRunner: Sendable
             }
         }
         
+        // Progresso registrado ja no inicio (antes do minimuxer/preflight):
+        // o botao UPDATE mostra barra/% em segundos, inclusive no auto-update.
+        group.progress.totalUnitCount = Int64(operations.count * 100)
+        group.progress.completedUnitCount = 1
+        for operation in operations
+        {
+            let progress = Progress.discreteProgress(totalUnitCount: 100)
+            self.progress.set(progress, for: operation)
+            group.progress.addChild(progress, withPendingUnitCount: 100)
+        }
+
         /* Minimuxer Readiness Check */
         do {
             try await ensureMinimuxerReady()
@@ -154,17 +165,6 @@ final class PipelineRunner: Sendable
             }
             throw opError
         }
-        
-        group.progress.totalUnitCount = Int64(operations.count * 100)
-        group.progress.completedUnitCount = 1
-        
-        for operation in operations
-        {
-            let progress = Progress.discreteProgress(totalUnitCount: 100)
-            self.progress.set(progress, for: operation)
-            group.progress.addChild(progress, withPendingUnitCount: 100)
-        }
-        
         
         /* Preflight SideStore specific validations */
         let unhandledOperations = operations.filter { operation in

@@ -45,10 +45,28 @@ final class PipelineHandler: PipelineExecutionHandler,
     private var activePresenter: UIViewController? {
         return self.presenterProvider?()
     }
+
+    // Espera o presenter ficar livre (sem outro modal, na janela) antes de
+    // apresentar prompt. Apresentar com outro modal na frente falha em
+    // silencio no UIKit e a continuation nunca resume = pipeline travado
+    // sem progresso nem erro (auto-update). Timeout devolve nil p/ erro visivel.
+    @MainActor
+    private func waitForPresenter(timeout: TimeInterval = 20) async -> UIViewController? {
+        let deadline = Date().addingTimeInterval(timeout)
+        while true {
+            if let presenter = self.activePresenter,
+               presenter.view.window != nil,
+               presenter.presentedViewController == nil {
+                return presenter
+            }
+            if Date() >= deadline { return nil }
+            try? await Task.sleep(nanoseconds: 300_000_000)
+        }
+    }
     
     @MainActor
     func resolveBundleIDMismatch(targetID: String, activeEffectiveID: String) async -> Bool {
-        guard let presenter = self.activePresenter else {
+        guard let presenter = await self.waitForPresenter() else {
             return false
         }
         
@@ -69,8 +87,8 @@ final class PipelineHandler: PipelineExecutionHandler,
     
     @MainActor
     func reviewPermissions(_ permissions: [ALTEntitlement], for app: AppProtocol, mode: PermissionReviewMode) async throws {
-        guard let presenter = self.activePresenter else {
-            throw OperationError.invalidParameters("PipelineHandler: Cannot review permissions because presenting view controller is unavailable")
+        guard let presenter = await self.waitForPresenter() else {
+            throw OperationError.invalidParameters("Não consegui mostrar a tela de permissões (outra tela na frente). Feche o que estiver aberto e tente de novo.")
         }
         let reviewPermissionsViewController = ReviewPermissionsViewController(app: app, permissions: permissions, mode: mode)
         let navigationController = UINavigationController(rootViewController: reviewPermissionsViewController)

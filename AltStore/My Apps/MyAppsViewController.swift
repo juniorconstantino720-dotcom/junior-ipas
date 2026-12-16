@@ -1853,13 +1853,13 @@ private extension MyAppsViewController
 
     @objc func autoUpdateDidChange(_ notification: Notification)
     {
-        // Reconfigura ja e de novo apos o pipeline registrar o progresso,
-        // para o botao UPDATE virar barra/% durante o auto-update.
-        DispatchQueue.main.async {
-            self.reconfigureVisibleCells()
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-            self.reconfigureVisibleCells()
+        // Reconfigura ja e varias vezes apos o pipeline registrar o
+        // progresso (minimuxer pode demorar), para o botao UPDATE virar
+        // barra/% em segundos durante o auto-update.
+        for delay in [0.0, 0.6, 2.0, 5.0] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                self?.reconfigureVisibleCells()
+            }
         }
     }
     
@@ -1912,7 +1912,15 @@ private extension MyAppsViewController
                     self.collectionView.scrollToItem(at: IndexPath(item: 0, section: Section.updates.rawValue), at: .top, animated: true)
                     
                     let text = updateCount == 1 ? "1 atualização disponível" : "\(updateCount) atualizações disponíveis"
-                    ToastView(text: text, detailText: UserDefaults.standard.isAutoUpdateExperimentalEnabled ? "Atualizando sozinho…" : "Toque em Atualizar para baixar.").show(in: self)
+                    // Status real: nao dizer "atualizando" se esta em
+                    // cooldown/erro; o auto anuncia o estado dele em seguida.
+                    let detail: String
+                    if UserDefaults.standard.isAutoUpdateExperimentalEnabled {
+                        detail = AppManager.autoUpdateStatusText ?? "Atualizando sozinho…"
+                    } else {
+                        detail = "Toque em Atualizar para baixar."
+                    }
+                    ToastView(text: text, detailText: detail).show(in: self)
                 }
             }
         }
@@ -1999,7 +2007,7 @@ private extension MyAppsViewController
                 self.isCheckingForUpdates = false
                 // Abrir My Apps / pull-to-refresh tambem dispara o auto-update
                 // (alem do hook no fetch de sources).
-                AppManager.shared.autoUpdateAppsIfEnabled(presentingViewController: self)
+                AppManager.shared.autoUpdateAppsIfEnabled(presentingViewController: self, announceStatus: true)
                 
                 // Call update() _after_ setting isCheckingForUpdates to false so it will actually update collection view,
                 // but _before_ calling sender.endRefreshing() to avoid weird animation.
