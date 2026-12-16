@@ -1,4 +1,4 @@
-name: Alpha SideStore Build
+name: Alpha Junior IPAS Build (compile check)
 
 on:
   push:
@@ -214,14 +214,8 @@ jobs:
             "$MARKETING_VERSION"
       
 
-      # --------------------------------------------------
-      # upload release to GH
-      # --------------------------------------------------
-      - name: Upload Release
-        run: |
-          python3 scripts/ci/workflow.py upload-release \
-            "$RELEASE_NAME" \
-            "$CHANNEL" \
-            "$GITHUB_SHA" \
-            "$GITHUB_REPOSITORY" \
-            "$UPSTREAM_CHANNEL"
+      # Junior IPAS: quem publica na release alpha + source e SO o
+      # Codemagic (stamp 0700+BUILD_NUMBER + publish_alpha.py).
+      # O GitHub Actions aqui e so compile check: publicar daqui
+      # sobrescrevia o IPA com build 0700 sem stamp e quebrava a
+      # instalacao ("Expected version: 0717, Found version: 0700").
