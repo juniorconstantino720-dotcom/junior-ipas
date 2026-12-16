@@ -13,6 +13,9 @@ import Intents
 import SideSign
 import CoreData
 import Nuke
+#if !os(tvOS)
+import BackgroundTasks
+#endif
 
 extension AppDelegate
 {
@@ -210,13 +213,19 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         #endif
         
         self.prepareForBackgroundFetch()
-        
+        #if !os(tvOS)
+        self.registerAutoUpdateBackgroundTask()
+        #endif
+
         return true
     }
     
     func applicationDidEnterBackground(_ application: UIApplication)
     {
         BackgroundServiceManager.ensureBackgroundServicesStarted()
+        #if !os(tvOS)
+        self.scheduleAutoUpdateBackgroundTask()
+        #endif
         // Make sure to update SceneDelegate.sceneDidEnterBackground() as well.
         guard let oneMonthAgo = Calendar.current.date(byAdding: .month, value: -1, to: Date()) else { return }
         
@@ -246,6 +255,43 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
             _ = await AppBootManager.shared.restartMinimuxerIfNeeded()
         }
     }
+
+    #if !os(tvOS)
+    // Junior IPAS (build 21): auto-update em segundo plano (BGAppRefreshTask).
+    // iOS decide a hora; instalacao exige Wi-Fi + LocalDevVPN ligados.
+    static let autoUpdateTaskIdentifier = "com.junioripas.autoupdate.refresh"
+
+    func registerAutoUpdateBackgroundTask()
+    {
+        BGTaskScheduler.shared.register(forTaskWithIdentifier: Self.autoUpdateTaskIdentifier, using: nil) { task in
+            guard let refreshTask = task as? BGAppRefreshTask else { task.setTaskCompleted(success: false); return }
+            self.scheduleAutoUpdateBackgroundTask()
+            debugLog("[JuniorIPAS][Auto] BGAppRefreshTask acordou; switch=\(UserDefaults.standard.isAutoUpdateExperimentalEnabled)")
+            guard UserDefaults.standard.isAutoUpdateExperimentalEnabled else { refreshTask.setTaskCompleted(success: true); return }
+            refreshTask.expirationHandler = { debugLog("[JuniorIPAS][Auto] BGAppRefreshTask expirou (iOS).") }
+            AppManager.shared.fetchSources { _ in
+                // fetchSources ja dispara autoUpdateAppsIfEnabled; da tempo do
+                // download em background session seguir minimizado.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 25) {
+                    refreshTask.setTaskCompleted(success: true)
+                }
+            }
+        }
+    }
+
+    func scheduleAutoUpdateBackgroundTask()
+    {
+        guard UserDefaults.standard.isAutoUpdateExperimentalEnabled else { return }
+        let request = BGAppRefreshTaskRequest(identifier: Self.autoUpdateTaskIdentifier)
+        request.earliestBeginDate = Date(timeIntervalSinceNow: 15 * 60)
+        do {
+            try BGTaskScheduler.shared.submit(request)
+            debugLog("[JuniorIPAS][Auto] BGAppRefreshTask agendado (iOS decide a hora).")
+        } catch {
+            debugLog("[JuniorIPAS][Auto] Falha ao agendar BGAppRefreshTask: \(error)")
+        }
+    }
+    #endif
 
     // Junior IPAS (build 21): download em background do IPA.
     private var backgroundDownloadCompletionHandler: (() -> Void)?

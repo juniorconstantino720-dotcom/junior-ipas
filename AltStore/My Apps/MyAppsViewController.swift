@@ -185,6 +185,9 @@ class MyAppsViewController: UICollectionViewController
             self.performCheckForUpdates()
             // Update ja conhecido instala na hora, sem esperar o fetch.
             AppManager.shared.autoUpdateAppsIfEnabled(presentingViewController: self)
+            #if !os(tvOS)
+            (UIApplication.shared.delegate as? AppDelegate)?.scheduleAutoUpdateBackgroundTask()
+            #endif
         } else {
             ToastView(text: "Auto-update desligado", detailText: "Atualizações só manuais.").show(in: self)
         }

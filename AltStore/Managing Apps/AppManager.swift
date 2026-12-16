@@ -708,7 +708,9 @@ final class AppManager: ObservableObject, @unchecked Sendable
 
     func autoUpdateAppsIfEnabled(presentingViewController: UIViewController? = nil, announceStatus: Bool = false)
     {
-        guard UserDefaults.standard.isAutoUpdateExperimentalEnabled else { return }
+        let enabled = UserDefaults.standard.isAutoUpdateExperimentalEnabled
+        debugLog("[JuniorIPAS][Auto] Check chamado: switch=\(enabled), jaRodando=\(Self.isAutoUpdating)")
+        guard enabled else { return }
         Self.autoUpdateLock.lock()
         if Self.isAutoUpdating {
             Self.autoUpdateLock.unlock()
@@ -753,7 +755,10 @@ final class AppManager: ObservableObject, @unchecked Sendable
                 // retenta no proximo fetch/abertura/pull-to-refresh.
                 if let failedAt = failureDates[key] {
                     let remaining = 60 - Date().timeIntervalSince(failedAt)
-                    if remaining > 0 { cooldownRemaining = max(cooldownRemaining, remaining); continue }
+                    if remaining > 0 {
+                        debugLog("[JuniorIPAS][Auto] \(app.name): cooldown de \(Int(remaining))s apos falha anterior.")
+                        cooldownRemaining = max(cooldownRemaining, remaining); continue
+                    }
                 }
                 if let stale = self.installationProgress(for: app) {
                     // Progresso cancelado/concluido nao bloqueia o auto.
@@ -766,6 +771,7 @@ final class AppManager: ObservableObject, @unchecked Sendable
                 }
                 pending.append((app, key))
             }
+            debugLog("[JuniorIPAS][Auto] Decisao: \(pending.count) pendente(s), cooldown=\(Int(cooldownRemaining))s.")
             if pending.isEmpty {
                 if cooldownRemaining > 0 {
                     Self.autoUpdateStatusText = "Auto-update tenta de novo em \(Int(cooldownRemaining.rounded()))s (falhou antes ou já está instalando)."
@@ -853,7 +859,8 @@ final class AppManager: ObservableObject, @unchecked Sendable
                     UserDefaults.standard.autoUpdateFailureDates = failures
                     UserDefaults.standard.autoUpdateAttemptedVersions = UserDefaults.standard.autoUpdateAttemptedVersions.filter { $0 != item.key }
                     Self.autoUpdateStatusText = nil
-                    debugLog("[JuniorIPAS] Auto-update ok: \(item.app.name)")
+                    debugLog("[JuniorIPAS][Auto] OK: \(item.app.name) atualizado sozinho.")
+                    Self.postAutoUpdateNotification(title: "\(item.app.name) atualizado sozinho", body: "Atualização instalada pelo Junior IPAS.")
                     if let presenter = presentingViewController ?? Self.topViewController()
                     {
                         ToastView(text: "\(item.app.name) atualizado sozinho", detailText: nil).show(in: presenter)
@@ -863,7 +870,8 @@ final class AppManager: ObservableObject, @unchecked Sendable
                     failures[item.key] = Date()
                     UserDefaults.standard.autoUpdateFailureDates = failures
                     Self.autoUpdateStatusText = "Auto-update falhou: \(error.localizedDescription)"
-                    debugLog("[JuniorIPAS] Auto-update falhou \(item.app.name): \(error)")
+                    debugLog("[JuniorIPAS][Auto] FALHOU \(item.app.name): \(error)")
+                    Self.postAutoUpdateNotification(title: "Auto-update falhou: \(item.app.name)", body: error.localizedDescription)
                     if let presenter = presentingViewController ?? Self.topViewController()
                     {
                         ToastView(text: "Auto-update falhou: \(item.app.name)", detailText: "Tenta de novo em 1 min ou toque em UPDATE. Toque aqui p/ ver o log. \(error.localizedDescription)", opensLog: true).show(in: presenter)
@@ -871,6 +879,18 @@ final class AppManager: ObservableObject, @unchecked Sendable
                 }
             }
         }
+    }
+
+    private static func postAutoUpdateNotification(title: String, body: String)
+    {
+        #if !os(tvOS)
+        guard UIApplication.shared.applicationState != .active else { return }
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        let request = UNNotificationRequest(identifier: "junioripas-autoupdate-\(UUID().uuidString)", content: content, trigger: nil)
+        UNUserNotificationCenter.current().add(request)
+        #endif
     }
 
     fileprivate final class AutoUpdateResumeGuard: @unchecked Sendable
