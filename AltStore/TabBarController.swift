@@ -41,11 +41,15 @@ final class TabBarController: UITabBarController
         super.viewDidLoad()
         debugLog("[TabBarController] viewDidLoad()")
         
-        let browseNavigationController = self.viewControllers![Tab.browse.rawValue] as! UINavigationController
-        browseNavigationController.tabBarItem.image = UIImage(systemName: "bag")
-        
         let sourcesNavigationController = self.viewControllers![Tab.sources.rawValue] as! UINavigationController
         self.sourcesViewController = sourcesNavigationController.viewControllers.first as? SourcesViewController
+
+        // Build 20 (Gilson): embaixo so My Apps + Configuracao.
+        // Sources/Browse saem da barra; fonte unica trabalha por tras.
+        let myApps = self.viewControllers![Tab.myApps.rawValue]
+        let settings = self.viewControllers![Tab.settings.rawValue]
+        self.viewControllers = [myApps, settings]
+        self.selectedIndex = 0
     }
     
     override func viewDidAppear(_ animated: Bool)
@@ -91,7 +95,7 @@ extension TabBarController
             self.sourcesViewController?.deepLinkSourceURL = sourceURL
         }
         
-        self.selectedIndex = Tab.sources.rawValue
+        self.selectedIndex = 0 // sem aba Sources (build 20)
     }
     
     @objc func presentMyApps(_ sender: Any)
@@ -105,7 +109,7 @@ extension TabBarController
             return
         }
         
-        self.selectedIndex = Tab.myApps.rawValue
+        self.selectedIndex = 0
     }
 }
 
@@ -113,11 +117,11 @@ private extension TabBarController
 {
     @objc func importApp(_ notification: Notification)
     {
-        self.selectedIndex = Tab.myApps.rawValue
+        self.selectedIndex = 0
     }
 
     @objc func openErrorLog(_ notification: Notification)
     {
-        self.selectedIndex = Tab.settings.rawValue
+        self.selectedIndex = 1
     }
 }

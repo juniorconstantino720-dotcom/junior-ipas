@@ -395,7 +395,7 @@ private extension MyAppsViewController
     {
         let dynamicDataSource = DynamicCollectionViewDataSource<InstalledApp>()
         dynamicDataSource.numberOfSectionsHandler = { 1 }
-        dynamicDataSource.numberOfItemsHandler = { _ in self.updatesDataSource.itemCount == 0 ? 1 : 0 }
+        dynamicDataSource.numberOfItemsHandler = { _ in 0 } // build 20: sem card em cima
         dynamicDataSource.cellIdentifierHandler = { _ in "NoUpdatesCell" }
         dynamicDataSource.dynamicCellConfigurationHandler = { (cell, indexPath) in
             let cell = cell as! NoUpdatesCollectionViewCell
@@ -426,6 +426,8 @@ private extension MyAppsViewController
     func makeUpdatesDataSource() -> FetchedResultsCollectionViewPrefetchingDataSource<InstalledApp, UIImage>
     {
         let fetchRequest = InstalledApp.supportedUpdatesFetchRequest()
+        // Build 20: atualizacao mora na linha do Active, nao em card em cima.
+        fetchRequest.predicate = NSPredicate(format: "bundleIdentifier == %@", "com.junioripas.nenhum")
         fetchRequest.sortDescriptors = [NSSortDescriptor(keyPath: \InstalledApp.storeApp?.latestSupportedVersion?.date, ascending: false),
                                         NSSortDescriptor(keyPath: \InstalledApp.name, ascending: true)]
         fetchRequest.returnsObjectsAsFaults = false
@@ -577,7 +579,7 @@ private extension MyAppsViewController
             let currentDate = Date()
             let isExpired = currentDate > installedApp.expirationDate
             cell.bannerView.buttonLabel.isHidden = isExpired || installedApp.certificateStatus == .revoked
-            cell.bannerView.buttonLabel.text = NSLocalizedString("Expira em", comment: "")
+            cell.bannerView.buttonLabel.isHidden = true // build 20: sem "Expira em"
             
             cell.bannerView.button.removeTarget(self, action: nil, for: .primaryActionTriggered)
             cell.bannerView.button.addTarget(self, action: #selector(MyAppsViewController.refreshApp(_:)), for: .primaryActionTriggered)
@@ -596,7 +598,52 @@ private extension MyAppsViewController
             }
             
             cell.layoutIfNeeded()
-            
+
+            // Build 20: selo de dias um pouco pra cima (clicavel = renovar)
+            // e botao Atualizar embaixo, apagado sem update / aceso com update.
+            cell.bannerView.button.transform = CGAffineTransform(translationX: 0, y: -16)
+            let updateButton: UIButton
+            if let existing = cell.contentView.viewWithTag(72020) as? UIButton {
+                updateButton = existing
+            } else {
+                updateButton = UIButton(type: .system)
+                updateButton.tag = 72020
+                updateButton.translatesAutoresizingMaskIntoConstraints = false
+                updateButton.titleLabel?.font = .systemFont(ofSize: 13, weight: .bold)
+                updateButton.layer.cornerRadius = 14
+                cell.contentView.addSubview(updateButton)
+                NSLayoutConstraint.activate([
+                    updateButton.trailingAnchor.constraint(equalTo: cell.bannerView.button.trailingAnchor),
+                    updateButton.topAnchor.constraint(equalTo: cell.bannerView.button.bottomAnchor, constant: -8),
+                    updateButton.heightAnchor.constraint(equalToConstant: 28),
+                    updateButton.widthAnchor.constraint(greaterThanOrEqualToConstant: 92)
+                ])
+            }
+            updateButton.isHidden = false
+            let hasUpdate = installedApp.hasUpdate
+            let installProgress = AppManager.shared.installationProgress(for: installedApp)
+            if let installProgress, installProgress.fractionCompleted < 1.0 {
+                updateButton.setTitle("Atualizando \(Int(installProgress.fractionCompleted * 100))%", for: .normal)
+                updateButton.isEnabled = false
+                updateButton.backgroundColor = .systemOrange
+                updateButton.setTitleColor(.white, for: .normal)
+                updateButton.alpha = 1.0
+                updateButton.layer.shadowColor = UIColor.systemOrange.cgColor
+                updateButton.layer.shadowOpacity = 0.9
+                updateButton.layer.shadowRadius = 8
+            } else {
+                updateButton.setTitle("Atualizar", for: .normal)
+                updateButton.isEnabled = hasUpdate
+                updateButton.backgroundColor = hasUpdate ? .systemOrange : UIColor.systemGray.withAlphaComponent(0.35)
+                updateButton.setTitleColor(hasUpdate ? .white : UIColor.white.withAlphaComponent(0.45), for: .normal)
+                updateButton.alpha = hasUpdate ? 1.0 : 0.55
+                updateButton.layer.shadowColor = UIColor.systemOrange.cgColor
+                updateButton.layer.shadowOpacity = hasUpdate ? 0.9 : 0.0
+                updateButton.layer.shadowRadius = hasUpdate ? 8 : 0
+            }
+            updateButton.removeTarget(nil, action: nil, for: .primaryActionTriggered)
+            updateButton.addTarget(self, action: #selector(MyAppsViewController.updateAppFromActive(_:)), for: .primaryActionTriggered)
+
             if let progress = AppManager.shared.refreshProgress(for: installedApp), progress.fractionCompleted < 1.0
             {
                 cell.bannerView.button.progress = progress
@@ -646,6 +693,8 @@ private extension MyAppsViewController
             }
             cell.bannerView.buttonLabel.isHidden = true
             cell.bannerView.alpha = 1.0
+            cell.bannerView.button.transform = .identity
+            cell.contentView.viewWithTag(72020)?.isHidden = true
             
             cell.deactivateBadge?.isHidden = true
             cell.deactivateBadge?.alpha = 0.0
@@ -719,10 +768,11 @@ private extension MyAppsViewController
     {
         self.updateUnsupportedUpdates()
         
-        if self.updatesDataSource.itemCount > 0
+        let realUpdateCount = (try? DatabaseManager.shared.viewContext.count(for: InstalledApp.supportedUpdatesFetchRequest())) ?? 0
+        if realUpdateCount > 0
         {
-            self.navigationController?.tabBarItem.badgeValue = String(describing: self.updatesDataSource.itemCount)
-            UIApplication.shared.applicationIconBadgeNumber = Int(self.updatesDataSource.itemCount)
+            self.navigationController?.tabBarItem.badgeValue = String(describing: realUpdateCount)
+            UIApplication.shared.applicationIconBadgeNumber = realUpdateCount
         }
         else
         {
@@ -735,8 +785,7 @@ private extension MyAppsViewController
         
         if !self.isCheckingForUpdates && !self.isRefreshingAllApps
         {
-            let indexPath = IndexPath(row: 0, section: Section.noUpdates.rawValue)
-            self.collectionView.reconfigureItems(at: [indexPath])
+            self.collectionView.reloadData() // build 20: sem secao de updates
         }
     }
     
@@ -968,6 +1017,24 @@ private extension MyAppsViewController
         }
     }
     
+    @objc func updateAppFromActive(_ sender: UIButton)
+    {
+        let point = self.collectionView.convert(sender.center, from: sender.superview)
+        guard let indexPath = self.collectionView.indexPathForItem(at: point) else { return }
+        let installedApp = self.dataSource.item(at: indexPath)
+        guard installedApp.hasUpdate else { return }
+        _ = AppManager.shared.update(installedApp, presentingViewController: self, autoApprovePrompts: true) { result in
+            DispatchQueue.main.async {
+                if case .failure(let error) = result, !(error is CancellationError) {
+                    ToastView(error: error, opensLog: true).show(in: self)
+                }
+                self.update()
+                self.collectionView.reloadData()
+            }
+        }
+        self.collectionView.reloadData()
+    }
+
     @IBAction func updateApp(_ sender: UIButton)
     {
         let point = self.collectionView.convert(sender.center, from: sender.superview)
@@ -1909,7 +1976,7 @@ private extension MyAppsViewController
                     self.updatesDataSource.liveFetchLimit = 0
                     self.collectionView.reloadData()
                     self.collectionView.layoutIfNeeded()
-                    self.collectionView.scrollToItem(at: IndexPath(item: 0, section: Section.updates.rawValue), at: .top, animated: true)
+                    self.collectionView.reloadData()
                     
                     let text = updateCount == 1 ? "1 atualização disponível" : "\(updateCount) atualizações disponíveis"
                     // Status real: nao dizer "atualizando" se esta em

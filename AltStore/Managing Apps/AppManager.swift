@@ -738,11 +738,14 @@ final class AppManager: ObservableObject, @unchecked Sendable
                     let remaining = 60 - Date().timeIntervalSince(failedAt)
                     if remaining > 0 { cooldownRemaining = max(cooldownRemaining, remaining); continue }
                 }
-                if self.installationProgress(for: app) != nil {
-                    // Ja tem instalacao em andamento (auto ou manual):
-                    // status visivel em vez de pular em silencio.
-                    cooldownRemaining = max(cooldownRemaining, 1)
-                    continue
+                if let stale = self.installationProgress(for: app) {
+                    // Progresso cancelado/concluido nao bloqueia o auto.
+                    if stale.isCancelled || stale.fractionCompleted >= 1.0 {
+                        self.clearInstallationProgress(bundleIdentifier: app.bundleIdentifier)
+                    } else {
+                        cooldownRemaining = max(cooldownRemaining, 1)
+                        continue
+                    }
                 }
                 pending.append((app, key))
             }
@@ -754,6 +757,13 @@ final class AppManager: ObservableObject, @unchecked Sendable
                 }
                 if announceStatus, cooldownRemaining > 0, let presenter = presentingViewController ?? Self.topViewController() {
                     ToastView(text: "Auto-update em espera", detailText: Self.autoUpdateStatusText).show(in: presenter)
+                }
+                if cooldownRemaining > 0 {
+                    let presenter = presentingViewController
+                    Task { @MainActor in
+                        try? await Task.sleep(nanoseconds: UInt64((cooldownRemaining + 5) * 1_000_000_000))
+                        self.autoUpdateAppsIfEnabled(presentingViewController: presenter)
+                    }
                 }
                 return
             }
@@ -807,19 +817,11 @@ final class AppManager: ObservableObject, @unchecked Sendable
                                     }
                                 }
                             }
-                            // Nunca comecou (minimuxer/prompt travado): cancela
-                            // rapido. Comecou e travou no meio: mais paciencia.
-                            let stallLimit = fraction <= 0.01 ? 90 : 240
-                            if stalledSeconds >= stallLimit
-                            {
-                                progress.cancel()
-                                try? await Task.sleep(nanoseconds: 15_000_000_000)
-                                if resumeGuard.tryResume()
-                                {
-                                    continuation.resume(returning: .failure(OperationError.invalidParameters("Auto-update travou sem progresso e foi cancelado. Tenta de novo em 1 min ou toque em UPDATE.")))
-                                }
-                                return
-                            }
+                            // NUNCA cancelar por falta de fracao: download de
+                            // 250MB + resign/send podem ficar minutos sem a
+                            // fracao mudar e o watchdog matava o auto (manual
+                            // nao tem watchdog e funciona). So avisa.
+                            _ = fraction
                         }
                     }
                 }
@@ -957,6 +959,13 @@ extension AppManager: PipelineProgress, PipelineExecutionContext, PipelineErrorL
         }
     }
     
+    func clearInstallationProgress(bundleIdentifier: String)
+    {
+        self.progressLock.withLock {
+            self.installationProgress[bundleIdentifier] = nil
+        }
+    }
+
     func refreshProgress(for app: AppProtocol) -> Progress?
     {
         return self.progressLock.withLock {

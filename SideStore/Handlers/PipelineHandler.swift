@@ -201,6 +201,11 @@ final class PipelineHandler: PipelineExecutionHandler,
         installedAppIdentities: [String: String],
         teamID: String
     ) async throws -> (modifiedPlists: [String: [String: any Sendable]], appendTeamID: Bool)? {
+        if self.autoApprovePrompts {
+            var fallback: [String: [String: any Sendable]] = [:]
+            for t in targets { fallback[t.id] = t.initialPlist }
+            return (fallback, appendTeamID)
+        }
         debugLog("[PipelineHandler] resolveInfoPlistCustomization (targets: \(targets.count)): initialBundleID='\(initialBundleID)', teamID='\(teamID)', appendTeamID=\(appendTeamID)")
         guard let presenter = self.activePresenter else {
             debugLog("[PipelineHandler] resolveInfoPlistCustomization: activePresenter is nil!")
@@ -266,6 +271,11 @@ final class PipelineHandler: PipelineExecutionHandler,
         targets: [EntitlementsTarget],
         teamType: ALTTeamType
     ) async throws -> [String: [String: any Sendable]]? {
+        if self.autoApprovePrompts {
+            var fallback: [String: [String: any Sendable]] = [:]
+            for t in targets { fallback[t.id] = t.initialEntitlements }
+            return fallback
+        }
         debugLog("[PipelineHandler] resolveEntitlementsCustomization: targets=\(targets.count), teamType=\(teamType.displayName)")
         guard let presenter = self.activePresenter else {
             debugLog("[PipelineHandler] resolveEntitlementsCustomization: activePresenter is nil!")
@@ -312,6 +322,7 @@ final class PipelineHandler: PipelineExecutionHandler,
 
     @MainActor
     func resolveBundleIDOverride(initialBundleID: String) async throws -> (customID: String, appendTeamID: Bool)? {
+        if self.autoApprovePrompts { return (initialBundleID, true) }
         guard let presenter = self.activePresenter else {
             return (initialBundleID, true)
         }
@@ -453,6 +464,7 @@ final class PipelineHandler: PipelineExecutionHandler,
 
     @MainActor
     func resolveAppIconCustomization(appName: String) async throws -> URL? {
+        if self.autoApprovePrompts { return nil }
         guard let presenter = self.activePresenter else {
             return nil
         }
@@ -527,6 +539,7 @@ final class PipelineHandler: PipelineExecutionHandler,
 
     @MainActor
     func resolveProvisioningProfileCustomization(appName: String, bundleID: String) async throws -> ProfileCustomizationChoice? {
+        if self.autoApprovePrompts { return .defaultProfile }
         guard let presenter = self.activePresenter else {
             return .defaultProfile
         }
