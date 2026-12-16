@@ -471,7 +471,6 @@ private final class DownloadProgressDelegate: NSObject, URLSessionDownloadDelega
                 let elapsed = max(0.1, now - self.startTime)
                 let speed = Double(totalBytesWritten - self.startBytes) / elapsed
                 let remaining = speed > 0 ? Double(totalBytesExpectedToWrite - totalBytesWritten) / speed : 0
-                self.progress.additionalDescription = "\(ByteCountFormatter.string(fromByteCount: Int64(speed), countStyle: .file))/s • faltam ~\(Int(remaining))s"
                 debugLog("[JuniorIPAS] Baixando \(percent)% (\(ByteCountFormatter.string(fromByteCount: totalBytesWritten, countStyle: .file)) / \(ByteCountFormatter.string(fromByteCount: totalBytesExpectedToWrite, countStyle: .file))) a \(ByteCountFormatter.string(fromByteCount: Int64(speed), countStyle: .file))/s, faltam ~\(Int(remaining))s")
             }
         } else {
