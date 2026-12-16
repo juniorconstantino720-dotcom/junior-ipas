@@ -686,7 +686,7 @@ final class AppManager: ObservableObject, @unchecked Sendable
     private static var isAutoUpdating = false
     private static let autoUpdateLock = NSLock()
 
-    func autoUpdateAppsIfEnabled()
+    func autoUpdateAppsIfEnabled(presentingViewController: UIViewController? = nil)
     {
         guard UserDefaults.standard.isAutoUpdateExperimentalEnabled else { return }
         Self.autoUpdateLock.lock()
@@ -694,52 +694,83 @@ final class AppManager: ObservableObject, @unchecked Sendable
         Self.isAutoUpdating = true
         Self.autoUpdateLock.unlock()
 
-        Task.detached(priority: .utility) {
+        // MainActor + viewContext: mesmos objetos do botao UPDATE manual,
+        // sem acessar CoreData fora da fila do contexto.
+        Task { @MainActor in
             defer {
                 Self.autoUpdateLock.lock()
                 Self.isAutoUpdating = false
                 Self.autoUpdateLock.unlock()
             }
-            let context = DatabaseManager.shared.persistentContainer.newBackgroundContext()
-            var pending: [(objectID: NSManagedObjectID, key: String, name: String)] = []
-            context.performAndWait {
-                let updates = (try? context.fetch(InstalledApp.supportedUpdatesFetchRequest())) ?? []
-                for app in updates {
-                    // Nunca o proprio Junior IPAS: ele nao se substitui rodando.
-                    guard app.bundleIdentifier != StoreApp.altstoreAppID,
-                          app.bundleIdentifier != "com.junioripas.app",
-                          let latest = app.storeApp?.latestSupportedVersion, latest.isSupported else { continue }
-                    let key = "\(app.bundleIdentifier)-\(latest.version)-\(latest.buildVersion ?? "")"
-                    if UserDefaults.standard.autoUpdateAttemptedVersions.contains(key) { continue }
-                    pending.append((app.objectID, key, app.name))
-                }
+            let context = DatabaseManager.shared.viewContext
+            let updates = (try? context.fetch(InstalledApp.supportedUpdatesFetchRequest())) ?? []
+            let failureDates = UserDefaults.standard.autoUpdateFailureDates
+            var pending: [(app: InstalledApp, key: String)] = []
+            for app in updates
+            {
+                // Nunca o proprio Junior IPAS: ele nao se substitui rodando.
+                guard app.bundleIdentifier != StoreApp.altstoreAppID,
+                      app.bundleIdentifier != "com.junioripas.app",
+                      let latest = app.storeApp?.latestSupportedVersion, latest.isSupported else { continue }
+                let key = "\(app.bundleIdentifier)-\(latest.version)-\(latest.buildVersion ?? "")"
+                // Falha nao bloqueia p/ sempre: cooldown de 5 min e retenta
+                // no proximo fetch/abertura. (A marca antiga da 0717 e ignorada.)
+                if let failedAt = failureDates[key], Date().timeIntervalSince(failedAt) < 5 * 60 { continue }
+                if self.installationProgress(for: app) != nil { continue }
+                pending.append((app, key))
             }
-            for item in pending {
+            for item in pending
+            {
                 guard UserDefaults.standard.isAutoUpdateExperimentalEnabled else { break }
-                // Marca antes: se falhar (VPN/Apple), nao entra em loop;
-                // nova versao gera chave nova e tenta de novo.
-                var attempted = UserDefaults.standard.autoUpdateAttemptedVersions
-                attempted.append(item.key)
-                UserDefaults.standard.autoUpdateAttemptedVersions = Array(attempted.suffix(50))
-
-                let appContext = DatabaseManager.shared.persistentContainer.newBackgroundContext()
-                var installedApp: InstalledApp?
-                appContext.performAndWait {
-                    installedApp = appContext.object(with: item.objectID) as? InstalledApp
+                // Presenter real: prompt de autenticacao nao falha em silencio.
+                let presenter = presentingViewController ?? Self.topViewController()
+                if let presenter
+                {
+                    ToastView(text: "Atualizando \(item.app.name) sozinho…", detailText: "Auto-update ligado. Não feche o Junior IPAS.").show(in: presenter)
                 }
-                guard let installedApp else { continue }
-                debugLog("[JuniorIPAS] Auto-update experimental: \(item.name) (\(item.key))")
-                await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-                    _ = self.update(installedApp, presentingViewController: nil) { result in
-                        switch result {
-                        case .success: debugLog("[JuniorIPAS] Auto-update ok: \(item.name)")
-                        case .failure(let error): debugLog("[JuniorIPAS] Auto-update falhou \(item.name): \(error)")
-                        }
-                        continuation.resume()
+                debugLog("[JuniorIPAS] Auto-update: \(item.app.name) (\(item.key))")
+                let result: Result<InstalledApp, Error> = await withCheckedContinuation { continuation in
+                    _ = self.update(item.app, presentingViewController: presenter) { result in
+                        continuation.resume(returning: result)
+                    }
+                }
+                switch result
+                {
+                case .success:
+                    var failures = UserDefaults.standard.autoUpdateFailureDates
+                    failures[item.key] = nil
+                    UserDefaults.standard.autoUpdateFailureDates = failures
+                    UserDefaults.standard.autoUpdateAttemptedVersions = UserDefaults.standard.autoUpdateAttemptedVersions.filter { $0 != item.key }
+                    debugLog("[JuniorIPAS] Auto-update ok: \(item.app.name)")
+                    if let presenter = presentingViewController ?? Self.topViewController()
+                    {
+                        ToastView(text: "\(item.app.name) atualizado sozinho", detailText: nil).show(in: presenter)
+                    }
+                case .failure(let error):
+                    var failures = UserDefaults.standard.autoUpdateFailureDates
+                    failures[item.key] = Date()
+                    UserDefaults.standard.autoUpdateFailureDates = failures
+                    debugLog("[JuniorIPAS] Auto-update falhou \(item.app.name): \(error)")
+                    if let presenter = presentingViewController ?? Self.topViewController()
+                    {
+                        ToastView(text: "Auto-update falhou: \(item.app.name)", detailText: "Tenta de novo em 5 min ou toque em UPDATE. \(error.localizedDescription)", opensLog: true).show(in: presenter)
                     }
                 }
             }
         }
+    }
+
+    @MainActor
+    private static func topViewController() -> UIViewController?
+    {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let window = scenes.flatMap { $0.windows }.first { $0.isKeyWindow } ?? scenes.first?.windows.first
+        var top = window?.rootViewController
+        while let presented = top?.presentedViewController { top = presented }
+        if let tabBarController = top as? UITabBarController { top = tabBarController.selectedViewController }
+        if let navigationController = top as? UINavigationController { top = navigationController.visibleViewController }
+        while let presented = top?.presentedViewController { top = presented }
+        return top
     }
 
     @discardableResult

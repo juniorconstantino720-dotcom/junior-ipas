@@ -182,6 +182,8 @@ class MyAppsViewController: UICollectionViewController
             ToastView(text: "Auto-update ligado (experimental)", detailText: "Atualiza sozinho 24h quando chegar atualização.").show(in: self)
             UserDefaults.standard.autoUpdateLastCheckDate = Date()
             self.performCheckForUpdates()
+            // Update ja conhecido instala na hora, sem esperar o fetch.
+            AppManager.shared.autoUpdateAppsIfEnabled(presentingViewController: self)
         } else {
             ToastView(text: "Auto-update desligado", detailText: "Atualizações só manuais.").show(in: self)
         }
@@ -1879,7 +1881,7 @@ private extension MyAppsViewController
                     self.collectionView.scrollToItem(at: IndexPath(item: 0, section: Section.updates.rawValue), at: .top, animated: true)
                     
                     let text = updateCount == 1 ? "1 atualização disponível" : "\(updateCount) atualizações disponíveis"
-                    ToastView(text: text, detailText: "Toque em Atualizar para baixar.").show(in: self)
+                    ToastView(text: text, detailText: UserDefaults.standard.isAutoUpdateExperimentalEnabled ? "Atualizando sozinho…" : "Toque em Atualizar para baixar.").show(in: self)
                 }
             }
         }
@@ -1964,6 +1966,9 @@ private extension MyAppsViewController
             
             await MainActor.run {
                 self.isCheckingForUpdates = false
+                // Abrir My Apps / pull-to-refresh tambem dispara o auto-update
+                // (alem do hook no fetch de sources).
+                AppManager.shared.autoUpdateAppsIfEnabled(presentingViewController: self)
                 
                 // Call update() _after_ setting isCheckingForUpdates to false so it will actually update collection view,
                 // but _before_ calling sender.endRefreshing() to avoid weird animation.

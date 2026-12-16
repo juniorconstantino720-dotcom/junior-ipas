@@ -308,6 +308,12 @@ public extension UserDefaults
         get { self.object(forKey: #function) as? Date }
         set { self.set(newValue, forKey: #function) }
     }
+    // Junior IPAS: quando cada versao falhou no auto-update (cooldown
+    // curto de 5 min e tenta de novo; nunca bloqueia a versao p/ sempre).
+    var autoUpdateFailureDates: [String: Date] {
+        get { (self.dictionary(forKey: #function) as? [String: Date]) ?? [:] }
+        set { self.set(newValue, forKey: #function) }
+    }
     @objc var pairingFileEditSuppressedSHAs: [String: Bool] {
         get { (self.dictionary(forKey: #function) as? [String: Bool]) ?? [:] }
         set { self.set(newValue, forKey: #function) }

@@ -250,13 +250,15 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     func applicationDidBecomeActive(_ application: UIApplication)
     {
         // Junior IPAS experimental (24h): ao abrir/voltar, procura
-        // atualizacao (no maximo a cada 15 min); achou, atualiza sozinho.
+        // atualizacao (no maximo a cada 5 min); achou, atualiza sozinho.
         if UserDefaults.standard.isAutoUpdateExperimentalEnabled {
             let last = UserDefaults.standard.autoUpdateLastCheckDate
-            if last == nil || Date().timeIntervalSince(last!) > 15 * 60 {
+            if last == nil || Date().timeIntervalSince(last!) > 5 * 60 {
                 UserDefaults.standard.autoUpdateLastCheckDate = Date()
                 AppManager.shared.fetchSources { _ in }
             }
+            // Update ja conhecido nao espera o fetch.
+            AppManager.shared.autoUpdateAppsIfEnabled()
         }
         // Flush any .ipa import that arrived before the app was active (cold launch).
         guard let url = self.pendingImportIPAURL else { return }
