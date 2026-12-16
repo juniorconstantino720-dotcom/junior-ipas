@@ -56,6 +56,7 @@ class MyAppsViewController: UICollectionViewController
     private var sideloadingProgress: Progress?
     private var dropDestinationIndexPath: IndexPath?
     private var isCheckingForUpdates = false
+    private var sourcePollingTimer: Timer?
     private var didChangeActiveApps = false
     private var previousInactiveAppsCount = 0
     private var statusDotView: UIView?
@@ -237,6 +238,12 @@ class MyAppsViewController: UICollectionViewController
             }
         }
         
+        // Linha pareada: polling curto em primeiro plano (30s) para
+        // build nova aparecer sozinha, sem puxar.
+        self.sourcePollingTimer?.invalidate()
+        self.sourcePollingTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
+            self?.performCheckForUpdates()
+        }
         self.fetchAppIDs()
         
         self.previousInactiveAppsCount = self.inactiveAppsDataSource.itemCount
@@ -261,6 +268,8 @@ class MyAppsViewController: UICollectionViewController
     
     override func viewWillDisappear(_ animated: Bool)
     {
+        self.sourcePollingTimer?.invalidate()
+        self.sourcePollingTimer = nil
         super.viewWillDisappear(animated)
     }
     
@@ -2019,22 +2028,17 @@ private extension MyAppsViewController
         Task.detached {
             do
             {
-                // async-let so the for-loop below runs first, ensuring we catch didFetchSourceNotification.
-                async let result = try await AppManager.shared.fetchSources()
-                                
-                // .map { $0.name } to avoid "non-sendable type 'Notification?' cannot cross actor boundary" warning.
-                for await _ in NotificationCenter.default.notifications(named: AppManager.didFetchSourceNotification).map({ $0.name })
-                {
-                    // Wait until _after_ didFetchSourceNotification
-                    // to prevent incorrect update() animations.
-                    break
-                }
+                // Linha pareada: aguardar direto o resultado. Esperar a
+                // notificacao tinha corrida: se ela disparasse antes do
+                // loop registrar, isCheckingForUpdates ficava true para
+                // sempre e pull-to-refresh virava no-op silencioso.
+                let result = try await AppManager.shared.fetchSources()
                 
                 do
                 {
                     do
                     {
-                        let (_, context) = try await result
+                        let (_, context) = result
                         
                         try await context.performAsync {
                             try context.save()
