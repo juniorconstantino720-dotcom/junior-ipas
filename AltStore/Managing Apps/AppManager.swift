@@ -735,8 +735,51 @@ final class AppManager: ObservableObject, @unchecked Sendable
                 NotificationCenter.default.post(name: AppManager.autoUpdateDidChangeNotification, object: self)
                 debugLog("[JuniorIPAS] Auto-update: \(item.app.name) (\(item.key))")
                 let result: Result<InstalledApp, Error> = await withCheckedContinuation { continuation in
-                    _ = self.update(item.app, presentingViewController: presenter) { result in
-                        continuation.resume(returning: result)
+                    let resumeGuard = AutoUpdateResumeGuard()
+                    let progress = self.update(item.app, presentingViewController: presenter) { result in
+                        if resumeGuard.tryResume() { continuation.resume(returning: result) }
+                    }
+                    // Watchdog anti-trava: 5 min sem progresso avisa; 10 min
+                    // cancela e devolve erro visivel (retry apos cooldown).
+                    // Download lento com progresso avancando nao e cancelado.
+                    let appName = item.app.name
+                    Task.detached {
+                        var lastFraction = -1.0
+                        var stalledSeconds = 0
+                        var warned = false
+                        while !resumeGuard.isResumed
+                        {
+                            try? await Task.sleep(nanoseconds: 10_000_000_000)
+                            if resumeGuard.isResumed { return }
+                            let fraction = progress.fractionCompleted
+                            if fraction != lastFraction
+                            {
+                                lastFraction = fraction
+                                stalledSeconds = 0
+                                continue
+                            }
+                            stalledSeconds += 10
+                            if stalledSeconds >= 300 && !warned
+                            {
+                                warned = true
+                                await MainActor.run {
+                                    if let top = AppManager.topViewController()
+                                    {
+                                        ToastView(text: "Auto-update demorando: \(appName)", detailText: "Sem progresso há 5 min. Se travar, erro aparece aqui e tenta de novo.").show(in: top)
+                                    }
+                                }
+                            }
+                            if stalledSeconds >= 600
+                            {
+                                progress.cancel()
+                                try? await Task.sleep(nanoseconds: 60_000_000_000)
+                                if resumeGuard.tryResume()
+                                {
+                                    continuation.resume(returning: .failure(OperationError.invalidParameters("Auto-update travou sem progresso por 10 min e foi cancelado. Tenta de novo em 5 min ou toque em UPDATE.")))
+                                }
+                                return
+                            }
+                        }
                     }
                 }
                 NotificationCenter.default.post(name: AppManager.autoUpdateDidChangeNotification, object: self)
@@ -766,8 +809,23 @@ final class AppManager: ObservableObject, @unchecked Sendable
         }
     }
 
+    fileprivate final class AutoUpdateResumeGuard: @unchecked Sendable
+    {
+        private let lock = NSLock()
+        private var resumed = false
+        var isResumed: Bool { self.lock.withLock { self.resumed } }
+        func tryResume() -> Bool
+        {
+            self.lock.withLock {
+                if self.resumed { return false }
+                self.resumed = true
+                return true
+            }
+        }
+    }
+
     @MainActor
-    private static func topViewController() -> UIViewController?
+    fileprivate static func topViewController() -> UIViewController?
     {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         let window = scenes.flatMap { $0.windows }.first { $0.isKeyWindow } ?? scenes.first?.windows.first
@@ -832,7 +890,11 @@ extension AppManager: PipelineProgress, PipelineExecutionContext, PipelineErrorL
         return PipelineHandler(
             isResignActive: presentingViewController is ResignAltStoreViewController,
             presenterProvider: { [weak presentingViewController] in
-                presentingViewController?.presentedViewController ?? presentingViewController
+                // Topo da hierarquia: apresentar de um VC que ja apresenta
+                // outro falha em silencio e trava o pipeline p/ sempre.
+                var top = presentingViewController
+                while let presented = top?.presentedViewController { top = presented }
+                return top
             }
         )
     }
