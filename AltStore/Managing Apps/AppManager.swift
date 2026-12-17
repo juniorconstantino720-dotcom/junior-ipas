@@ -762,6 +762,58 @@ final class AppManager: ObservableObject, @unchecked Sendable
         }
     }
 
+    // Retries agendados por versao (erro transitorio): teto p/ nao loopar.
+    private static var _autoUpdateScheduledRetries: [String: Int] = [:]
+    private static func nextScheduledRetryCount(for key: String) -> Int {
+        autoUpdateLock.withLock {
+            let count = (_autoUpdateScheduledRetries[key] ?? 0) + 1
+            _autoUpdateScheduledRetries[key] = count
+            return count
+        }
+    }
+    private static func clearScheduledRetries(for key: String) {
+        autoUpdateLock.withLock { _autoUpdateScheduledRetries[key] = nil }
+    }
+
+    // Erro que costuma sumir sozinho (tunel/Wi-Fi subindo na abertura,
+    // colisao com outra operacao, rede): nao grava cooldown de falha.
+    private static func isTransientAutoUpdateError(_ error: Error) -> Bool {
+        if error is CancellationError { return true }
+        if let urlError = error as? URLError {
+            switch urlError.code {
+            case .timedOut, .cannotConnectToHost, .networkConnectionLost,
+                 .notConnectedToInternet, .dnsLookupFailed, .cannotFindHost:
+                return true
+            default:
+                return false
+            }
+        }
+        guard let opError = error as? OperationError else { return false }
+        switch opError {
+        case .noConnection, .noDevice, .noVPN, .notReachable,
+             .minimuxerNotStarted, .unknownUDID, .timedOut, .invalidResponse:
+            return true
+        default:
+            return false
+        }
+    }
+
+    // Espera o minimuxer/tunel ficar pronto antes de tentar: na abertura
+    // o auto disparava antes do LocalDevVPN subir, falhava rapido e
+    // entrava em cooldown, enquanto o manual (segundos depois) funcionava.
+    // Nao altera login nem VPN: so consulta/restart ja existentes.
+    private static func waitForAutoUpdateTunnel(timeout: TimeInterval) async -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while true {
+            if case .success = await isMinimuxerReady() { return true }
+            if Date() >= deadline { return false }
+            _ = await AppBootManager.shared.restartMinimuxerIfNeeded()
+            if case .success = await isMinimuxerReady() { return true }
+            if Date() >= deadline { return false }
+            try? await Task.sleep(nanoseconds: 5_000_000_000)
+        }
+    }
+
     func autoUpdateAppsIfEnabled(presentingViewController: UIViewController? = nil, announceStatus: Bool = false)
     {
         let enabled = UserDefaults.standard.isAutoUpdateExperimentalEnabled
@@ -813,7 +865,11 @@ final class AppManager: ObservableObject, @unchecked Sendable
                 // retenta no proximo fetch/abertura/pull-to-refresh.
                 if let failedAt = failureDates[key] {
                     let remaining = 60 - Date().timeIntervalSince(failedAt)
-                    if remaining > 0 {
+                    // Abrir My Apps/pull (announceStatus) ignora o cooldown:
+                    // o usuario esta presente e o tunel pode ja ter subido;
+                    // antes o auto so dizia "tenta de novo em Xs" e o manual
+                    // funcionava na hora (print 17/12).
+                    if remaining > 0 && !announceStatus {
                         debugLog("[JuniorIPAS][Auto] \(app.name): cooldown de \(Int(remaining))s apos falha anterior.")
                         cooldownRemaining = max(cooldownRemaining, remaining); continue
                     }
@@ -848,6 +904,16 @@ final class AppManager: ObservableObject, @unchecked Sendable
                 }
                 return
             }
+            if !(await Self.waitForAutoUpdateTunnel(timeout: 45)) {
+                Self.autoUpdateStatusText = "Aguardando Wi-Fi/LocalDevVPN para atualizar sozinho…"
+                debugLog("[JuniorIPAS][Auto] Tunel nao pronto em 45s; retry agendado, sem gravar falha.")
+                let presenter = presentingViewController
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 30_000_000_000)
+                    self.autoUpdateAppsIfEnabled(presentingViewController: presenter)
+                }
+                return
+            }
             for item in pending
             {
                 guard UserDefaults.standard.isAutoUpdateExperimentalEnabled else { break }
@@ -863,7 +929,12 @@ final class AppManager: ObservableObject, @unchecked Sendable
                 Self.setAutoUpdatingApp(bundleIdentifier: item.app.bundleIdentifier, active: true)
                 NotificationCenter.default.post(name: AppManager.autoUpdateDidChangeNotification, object: self)
                 debugLog("[JuniorIPAS] Auto-update: \(item.app.name) (\(item.key))")
-                let result: Result<InstalledApp, Error> = await withCheckedContinuation { continuation in
+                var result: Result<InstalledApp, Error> = .failure(OperationError.cancelled)
+                var attempt = 0
+                while true {
+                attempt += 1
+                let presenter = presentingViewController ?? Self.topViewController()
+                result = await withCheckedContinuation { continuation in
                     let resumeGuard = AutoUpdateResumeGuard()
                     let progress = self.update(item.app, presentingViewController: presenter, autoApprovePrompts: true) { result in
                         if resumeGuard.tryResume() { continuation.resume(returning: result) }
@@ -907,6 +978,20 @@ final class AppManager: ObservableObject, @unchecked Sendable
                         }
                     }
                 }
+                if case .success = result { break }
+                if case .failure(let attemptError) = result,
+                   attempt < 3,
+                   Self.isTransientAutoUpdateError(attemptError),
+                   UserDefaults.standard.isAutoUpdateExperimentalEnabled {
+                    debugLog("[JuniorIPAS][Auto] Tentativa \(attempt) falhou (transitorio): \(attemptError). Retentando em 15s.")
+                    Self.autoUpdateStatusText = "Auto-update tentando de novo: \(item.app.name)…"
+                    NotificationCenter.default.post(name: AppManager.autoUpdateDidChangeNotification, object: self)
+                    try? await Task.sleep(nanoseconds: 15_000_000_000)
+                    _ = await Self.waitForAutoUpdateTunnel(timeout: 30)
+                    continue
+                }
+                break
+                }
                 Self.setAutoUpdatingApp(bundleIdentifier: item.app.bundleIdentifier, active: false)
                 NotificationCenter.default.post(name: AppManager.autoUpdateDidChangeNotification, object: self)
                 switch result
@@ -916,6 +1001,7 @@ final class AppManager: ObservableObject, @unchecked Sendable
                     failures[item.key] = nil
                     UserDefaults.standard.autoUpdateFailureDates = failures
                     UserDefaults.standard.autoUpdateAttemptedVersions = UserDefaults.standard.autoUpdateAttemptedVersions.filter { $0 != item.key }
+                    Self.clearScheduledRetries(for: item.key)
                     Self.autoUpdateStatusText = nil
                     debugLog("[JuniorIPAS][Auto] OK: \(item.app.name) atualizado sozinho.")
                     Self.postAutoUpdateNotification(title: "\(item.app.name) atualizado sozinho", body: "Atualização instalada pelo Junior IPAS.")
@@ -924,6 +1010,21 @@ final class AppManager: ObservableObject, @unchecked Sendable
                         ToastView(text: "\(item.app.name) atualizado sozinho", detailText: nil).show(in: presenter)
                     }
                 case .failure(let error):
+                    if Self.isTransientAutoUpdateError(error) {
+                        // Transitorio/colisao: sem cooldown de falha; retry
+                        // agendado com teto (manual nao fica bloqueado).
+                        let retryCount = Self.nextScheduledRetryCount(for: item.key)
+                        Self.autoUpdateStatusText = "Auto-update aguardando conexão: \(item.app.name)"
+                        debugLog("[JuniorIPAS][Auto] Falha transitoria \(item.app.name): \(error). Retry agendado #\(retryCount).")
+                        if retryCount <= 5 {
+                            let presenter = presentingViewController
+                            Task { @MainActor in
+                                try? await Task.sleep(nanoseconds: 45_000_000_000)
+                                self.autoUpdateAppsIfEnabled(presentingViewController: presenter)
+                            }
+                        }
+                        continue
+                    }
                     var failures = UserDefaults.standard.autoUpdateFailureDates
                     failures[item.key] = Date()
                     UserDefaults.standard.autoUpdateFailureDates = failures
