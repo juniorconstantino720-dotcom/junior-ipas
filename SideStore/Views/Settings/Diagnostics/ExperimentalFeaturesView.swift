@@ -90,7 +90,7 @@ struct ExperimentalFeaturesView: View {
                     }
                     .background(Color.settingsRowBackground)
                     .cornerRadius(14)
-                    Text("Ligados, ficam sempre ativos até você desligar (com Wi-Fi + LocalDevVPN): atualiza quando chegar atualização e renova apps vencendo em menos de 3 dias para +7 dias. O próprio Junior IPAS não se atualiza sozinho.")
+                    Text("Ligados, ficam sempre ativos até você desligar (com Wi-Fi + LocalDevVPN): atualiza quando chegar atualização e renova apps vencendo em 6 dias ou menos para +7 dias. O próprio Junior IPAS não se atualiza sozinho.")
                         .font(.system(size: 13))
                         .foregroundColor(Color.white.opacity(0.6))
                         .padding(.horizontal, 16)

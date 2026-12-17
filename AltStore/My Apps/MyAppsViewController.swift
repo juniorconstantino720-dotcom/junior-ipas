@@ -227,7 +227,7 @@ class MyAppsViewController: UICollectionViewController
     {
         UserDefaults.standard.isAutoRenewAlwaysEnabled = sender.isOn
         if sender.isOn {
-            ToastView(text: "Renovar sempre ligado", detailText: "Renovo sozinho apps vencendo em menos de 3 dias, para +7 dias.").show(in: self)
+            ToastView(text: "Renovar sempre ligado", detailText: "Renovo sozinho apps vencendo em 6 dias ou menos, para +7 dias.").show(in: self)
             AppManager.shared.autoRenewAppsIfEnabled(presentingViewController: self, announceStatus: true)
             (UIApplication.shared.delegate as? AppDelegate)?.scheduleAutoUpdateBackgroundTask()
         } else {
@@ -258,7 +258,7 @@ class MyAppsViewController: UICollectionViewController
 
         self.update()
 
-        // Renovar sempre: ao abrir My Apps, renova vencendo em <3 dias.
+        // Renovar sempre: ao abrir My Apps, renova vencendo em 6 dias ou menos.
         AppManager.shared.autoRenewAppsIfEnabled(presentingViewController: self)
 
         // Recheca o ponto de status toda vez que a aba aparece (antes so na

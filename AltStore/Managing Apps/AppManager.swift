@@ -1070,7 +1070,7 @@ final class AppManager: ObservableObject, @unchecked Sendable
                 Self.autoUpdateLock.lock(); Self.isAutoUpdating = false; Self.autoUpdateLock.unlock()
             }
             let context = DatabaseManager.shared.viewContext
-            let limit = Date().addingTimeInterval(3 * 24 * 60 * 60)
+            let limit = Date().addingTimeInterval(6 * 24 * 60 * 60)
             let failureDates = UserDefaults.standard.autoRenewFailureDates
             // fetchAppsForRefreshingAll: ativos, Junior IPAS por ultimo.
             let apps = InstalledApp.fetchAppsForRefreshingAll(in: context).filter { app in
@@ -1079,10 +1079,10 @@ final class AppManager: ObservableObject, @unchecked Sendable
                    Date().timeIntervalSince(failedAt) < 60 * 60 { return false }
                 return true
             }
-            debugLog("[JuniorIPAS][Renovar] \(apps.count) app(s) vencendo em <3 dias.")
+            debugLog("[JuniorIPAS][Renovar] \(apps.count) app(s) vencendo em 6 dias ou menos.")
             guard !apps.isEmpty else {
                 if announceStatus, let presenter = presentingViewController ?? Self.topViewController() {
-                    ToastView(text: "Renovar sempre ligado", detailText: "Nenhum app vencendo em menos de 3 dias.").show(in: presenter)
+                    ToastView(text: "Renovar sempre ligado", detailText: "Nenhum app vencendo em 6 dias ou menos.").show(in: presenter)
                 }
                 return
             }
