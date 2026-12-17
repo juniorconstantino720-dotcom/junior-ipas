@@ -294,10 +294,25 @@ public extension UserDefaults
         get { self.bool(forKey: #function) }
         set { self.set(newValue, forKey: #function) }
     }
-    // Junior IPAS (experimental): ligado = atualiza apps sozinho quando
-    // uma atualizacao chega (24h, via background fetch/abrir o app).
+    // Junior IPAS: ligado = atualiza apps sozinho quando uma
+    // atualizacao chega, sempre (ate desligar; sem expiracao de 24h).
     @objc var isAutoUpdateExperimentalEnabled: Bool {
         get { self.bool(forKey: #function) }
+        set { self.set(newValue, forKey: #function) }
+    }
+    // Junior IPAS: ligado = renova sozinho, ao abrir, apps ativos
+    // vencendo em menos de 3 dias (volta p/ +7 dias). Persiste ate desligar.
+    @objc var isAutoRenewAlwaysEnabled: Bool {
+        get { self.bool(forKey: #function) }
+        set { self.set(newValue, forKey: #function) }
+    }
+    // Versoes ja avisadas dentro do app (banner/toast uma vez por versao).
+    var notifiedUpdateVersions: [String] {
+        get { self.stringArray(forKey: #function) ?? [] }
+        set { self.set(newValue, forKey: #function) }
+    }
+    var autoRenewFailureDates: [String: Date] {
+        get { (self.dictionary(forKey: #function) as? [String: Date]) ?? [:] }
         set { self.set(newValue, forKey: #function) }
     }
     var autoUpdateAttemptedVersions: [String] {
@@ -600,6 +615,7 @@ public extension UserDefaults
             #keyPath(UserDefaults.isMinimuxerVerboseLoggingEnabled): false,
             #keyPath(UserDefaults.isMinimuxerBackendHotswapEnabled): false,
             #keyPath(UserDefaults.isAutoUpdateExperimentalEnabled): false,
+            #keyPath(UserDefaults.isAutoRenewAlwaysEnabled): false,
             #keyPath(UserDefaults.pairingFileEditSuppressedSHAs): [String: Bool](),
             #keyPath(UserDefaults.isRotateLogsOnStartupEnabled): true,
             #keyPath(UserDefaults.recreateDatabaseOnNextStart): false,

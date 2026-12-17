@@ -1040,6 +1040,106 @@ final class AppManager: ObservableObject, @unchecked Sendable
         }
     }
 
+
+    // MARK: - Junior IPAS: renovar sempre
+    private static var isAutoRenewWaiting = false
+
+    func autoRenewAppsIfEnabled(presentingViewController: UIViewController? = nil, announceStatus: Bool = false)
+    {
+        guard UserDefaults.standard.isAutoRenewAlwaysEnabled else { return }
+        Self.autoUpdateLock.lock()
+        if Self.isAutoUpdating {
+            // Nao colide com auto-update/manual automatizado: espera e
+            // retenta (uma espera por vez), sequencial pelo mesmo lock.
+            if Self.isAutoRenewWaiting { Self.autoUpdateLock.unlock(); return }
+            Self.isAutoRenewWaiting = true
+            Self.autoUpdateLock.unlock()
+            let presenter = presentingViewController
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 20_000_000_000)
+                Self.autoUpdateLock.lock(); Self.isAutoRenewWaiting = false; Self.autoUpdateLock.unlock()
+                self.autoRenewAppsIfEnabled(presentingViewController: presenter, announceStatus: announceStatus)
+            }
+            return
+        }
+        Self.isAutoUpdating = true
+        Self.autoUpdateLock.unlock()
+
+        Task { @MainActor in
+            defer {
+                Self.autoUpdateLock.lock(); Self.isAutoUpdating = false; Self.autoUpdateLock.unlock()
+            }
+            let context = DatabaseManager.shared.viewContext
+            let limit = Date().addingTimeInterval(3 * 24 * 60 * 60)
+            let failureDates = UserDefaults.standard.autoRenewFailureDates
+            // fetchAppsForRefreshingAll: ativos, Junior IPAS por ultimo.
+            let apps = InstalledApp.fetchAppsForRefreshingAll(in: context).filter { app in
+                guard app.expirationDate <= limit else { return false }
+                if !announceStatus, let failedAt = failureDates[app.bundleIdentifier],
+                   Date().timeIntervalSince(failedAt) < 60 * 60 { return false }
+                return true
+            }
+            debugLog("[JuniorIPAS][Renovar] \(apps.count) app(s) vencendo em <3 dias.")
+            guard !apps.isEmpty else {
+                if announceStatus, let presenter = presentingViewController ?? Self.topViewController() {
+                    ToastView(text: "Renovar sempre ligado", detailText: "Nenhum app vencendo em menos de 3 dias.").show(in: presenter)
+                }
+                return
+            }
+            if !(await Self.waitForAutoUpdateTunnel(timeout: 45)) {
+                if let presenter = presentingViewController ?? Self.topViewController() {
+                    ToastView(text: "Renovar sempre aguardando conexão", detailText: "Liga Wi-Fi + LocalDevVPN que renovo sozinho.").show(in: presenter)
+                }
+                let presenter = presentingViewController
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 60_000_000_000)
+                    self.autoRenewAppsIfEnabled(presentingViewController: presenter)
+                }
+                return
+            }
+            for app in apps
+            {
+                guard UserDefaults.standard.isAutoRenewAlwaysEnabled else { break }
+                if let presenter = presentingViewController ?? Self.topViewController() {
+                    let toast = ToastView(text: "Renovando \(app.name)…", detailText: "Progresso no app. Volta para +7 dias.")
+                    toast.preferredDuration = 12
+                    toast.show(in: presenter)
+                }
+                NotificationCenter.default.post(name: AppManager.autoUpdateDidChangeNotification, object: self)
+                let presenter = presentingViewController ?? Self.topViewController()
+                let result: Result<InstalledApp, Error> = await withCheckedContinuation { continuation in
+                    let resumeGuard = AutoUpdateResumeGuard()
+                    let group = self.refresh([app], presentingViewController: presenter)
+                    group.completionHandler = { results in
+                        if resumeGuard.tryResume() {
+                            continuation.resume(returning: results[app.bundleIdentifier] ?? .failure(OperationError.cancelled))
+                        }
+                    }
+                }
+                NotificationCenter.default.post(name: AppManager.autoUpdateDidChangeNotification, object: self)
+                switch result
+                {
+                case .success:
+                    var failures = UserDefaults.standard.autoRenewFailureDates
+                    failures[app.bundleIdentifier] = nil
+                    UserDefaults.standard.autoRenewFailureDates = failures
+                    debugLog("[JuniorIPAS][Renovar] OK: \(app.name) renovado.")
+                    if let presenter = presentingViewController ?? Self.topViewController() {
+                        ToastView(text: "\(app.name) renovado", detailText: "Assinatura renovada por +7 dias.").show(in: presenter)
+                    }
+                case .failure(let error):
+                    var failures = UserDefaults.standard.autoRenewFailureDates
+                    failures[app.bundleIdentifier] = Date()
+                    UserDefaults.standard.autoRenewFailureDates = failures
+                    debugLog("[JuniorIPAS][Renovar] FALHOU \(app.name): \(error)")
+                    if let presenter = presentingViewController ?? Self.topViewController() {
+                        ToastView(text: "Falha ao renovar \(app.name)", detailText: "\(error.localizedDescription) Tenta de novo em 1h ou toque nos dias.", opensLog: true).show(in: presenter)
+                    }
+                }
+            }
+        }
+    }
+
     private static func postAutoUpdateNotification(title: String, body: String)
     {
         #if !os(tvOS)

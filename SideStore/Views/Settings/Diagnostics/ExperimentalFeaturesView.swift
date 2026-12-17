@@ -16,6 +16,7 @@ private extension Color {
 struct ExperimentalFeaturesView: View {
     @State private var isMinimuxerBackendHotswapEnabled: Bool = UserDefaults.standard.isMinimuxerBackendHotswapEnabled
     @State private var isAutoUpdateEnabled: Bool = UserDefaults.standard.isAutoUpdateExperimentalEnabled
+    @State private var isAutoRenewEnabled: Bool = UserDefaults.standard.isAutoRenewAlwaysEnabled
 
     var body: some View {
         ScrollView {
@@ -64,24 +65,32 @@ struct ExperimentalFeaturesView: View {
                     .cornerRadius(14)
                 }
 
-                // Junior IPAS: atualizacao automatica experimental (24h)
+                // Junior IPAS: atualizacao automatica + renovar sempre
                 VStack(alignment: .leading, spacing: 8) {
                     Text("ATUALIZAÇÕES")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundColor(Color.white.opacity(0.6))
                         .padding(.horizontal, 16)
                     VStack(spacing: 0) {
-                        toggleRow(title: "Atualizar automaticamente (experimental)", isOn: Binding(
+                        toggleRow(title: "Atualizar sempre automaticamente", isOn: Binding(
                             get: { isAutoUpdateEnabled },
                             set: { newValue in
                                 isAutoUpdateEnabled = newValue
                                 UserDefaults.standard.isAutoUpdateExperimentalEnabled = newValue
                             }
                         ))
+                        toggleRow(title: "Renovar sempre", isOn: Binding(
+                            get: { isAutoRenewEnabled },
+                            set: { newValue in
+                                isAutoRenewEnabled = newValue
+                                UserDefaults.standard.isAutoRenewAlwaysEnabled = newValue
+                                if newValue { AppManager.shared.autoRenewAppsIfEnabled(announceStatus: true) }
+                            }
+                        ))
                     }
                     .background(Color.settingsRowBackground)
                     .cornerRadius(14)
-                    Text("Ligado, o Junior IPAS atualiza os apps sozinho quando chegar atualização (24h, com Wi-Fi + LocalDevVPN). O próprio Junior IPAS não se atualiza sozinho.")
+                    Text("Ligados, ficam sempre ativos até você desligar (com Wi-Fi + LocalDevVPN): atualiza quando chegar atualização e renova apps vencendo em menos de 3 dias para +7 dias. O próprio Junior IPAS não se atualiza sozinho.")
                         .font(.system(size: 13))
                         .foregroundColor(Color.white.opacity(0.6))
                         .padding(.horizontal, 16)

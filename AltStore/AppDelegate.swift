@@ -267,12 +267,15 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
             guard let refreshTask = task as? BGAppRefreshTask else { task.setTaskCompleted(success: false); return }
             self.scheduleAutoUpdateBackgroundTask()
             debugLog("[JuniorIPAS][Auto] BGAppRefreshTask acordou; switch=\(UserDefaults.standard.isAutoUpdateExperimentalEnabled)")
-            guard UserDefaults.standard.isAutoUpdateExperimentalEnabled else { refreshTask.setTaskCompleted(success: true); return }
+            guard UserDefaults.standard.isAutoUpdateExperimentalEnabled || UserDefaults.standard.isAutoRenewAlwaysEnabled else { refreshTask.setTaskCompleted(success: true); return }
             refreshTask.expirationHandler = { debugLog("[JuniorIPAS][Auto] BGAppRefreshTask expirou (iOS).") }
             // Tempo estendido (audio keep-alive existente) + download em
             // background session: segue minimizado; instalar exige VPN ligada.
             BackgroundTaskManager.shared.performExtendedBackgroundTask { _, finish in
                 AppManager.shared.fetchSources { _ in
+                    // Sequencial: mesmo lock; quem chegar depois espera e retenta.
+                    AppManager.shared.autoUpdateAppsIfEnabled()
+                    AppManager.shared.autoRenewAppsIfEnabled()
                     DispatchQueue.main.asyncAfter(deadline: .now() + 25) {
                         finish()
                         refreshTask.setTaskCompleted(success: true)
@@ -284,7 +287,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
 
     func scheduleAutoUpdateBackgroundTask()
     {
-        guard UserDefaults.standard.isAutoUpdateExperimentalEnabled else { return }
+        guard UserDefaults.standard.isAutoUpdateExperimentalEnabled || UserDefaults.standard.isAutoRenewAlwaysEnabled else { return }
         let request = BGAppRefreshTaskRequest(identifier: Self.autoUpdateTaskIdentifier)
         request.earliestBeginDate = Date(timeIntervalSinceNow: 15 * 60)
         do {
@@ -310,8 +313,11 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
 
     func applicationDidBecomeActive(_ application: UIApplication)
     {
-        // Junior IPAS experimental (24h): ao abrir/voltar, procura
-        // atualizacao (no maximo a cada 5 min); achou, atualiza sozinho.
+        // Junior IPAS: ao abrir/voltar, procura atualizacao (no maximo
+        // a cada 5 min); achou, atualiza sozinho. Sempre, ate desligar.
+        if UserDefaults.standard.isAutoRenewAlwaysEnabled {
+            AppManager.shared.autoRenewAppsIfEnabled()
+        }
         if UserDefaults.standard.isAutoUpdateExperimentalEnabled {
             let last = UserDefaults.standard.autoUpdateLastCheckDate
             if last == nil || Date().timeIntervalSince(last!) > 5 * 60 {

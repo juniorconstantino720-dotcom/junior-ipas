@@ -61,6 +61,8 @@ class MyAppsViewController: UICollectionViewController
     private var previousInactiveAppsCount = 0
     private var statusDotView: UIView?
     private var autoUpdateSwitch: UISwitch?
+    private var autoRenewSwitch: UISwitch?
+    private var lastNewUpdateNotificationCount = 0
     
     private var _imagePickerInstalledApp: InstalledApp?
     private var _viewDidAppear = false
@@ -164,15 +166,42 @@ class MyAppsViewController: UICollectionViewController
         }
 
         #if !os(tvOS)
-        // Junior IPAS experimental: liga/desliga no topo direito do My Apps.
-        // Ligado = atualiza tudo sozinho 24h quando chegar atualizacao.
-        let autoSwitch = UISwitch()
-        autoSwitch.isOn = UserDefaults.standard.isAutoUpdateExperimentalEnabled
-        autoSwitch.onTintColor = .systemGreen
-        autoSwitch.accessibilityLabel = "Atualização automática experimental"
-        autoSwitch.addTarget(self, action: #selector(MyAppsViewController.autoUpdateSwitchChanged(_:)), for: .valueChanged)
+        // Junior IPAS: no topo direito, lado a lado e combinando:
+        // "Auto-update" (sempre, ate desligar) + "Renovar sempre".
+        func makeLabeledSwitch(title: String, isOn: Bool, action: Selector) -> (UIStackView, UISwitch) {
+            let label = UILabel()
+            label.text = title
+            label.font = UIFont.systemFont(ofSize: 11, weight: .semibold)
+            label.textAlignment = .center
+            label.adjustsFontSizeToFitWidth = true
+            label.minimumScaleFactor = 0.8
+            let toggle = UISwitch()
+            toggle.isOn = isOn
+            toggle.onTintColor = .systemGreen
+            toggle.transform = CGAffineTransform(scaleX: 0.75, y: 0.75)
+            toggle.accessibilityLabel = title
+            toggle.addTarget(self, action: action, for: .valueChanged)
+            let stack = UIStackView(arrangedSubviews: [label, toggle])
+            stack.axis = .vertical
+            stack.alignment = .center
+            stack.spacing = -2
+            return (stack, toggle)
+        }
+        let (autoStack, autoSwitch) = makeLabeledSwitch(
+            title: "Auto-update",
+            isOn: UserDefaults.standard.isAutoUpdateExperimentalEnabled,
+            action: #selector(MyAppsViewController.autoUpdateSwitchChanged(_:)))
+        let (renewStack, renewSwitch) = makeLabeledSwitch(
+            title: "Renovar sempre",
+            isOn: UserDefaults.standard.isAutoRenewAlwaysEnabled,
+            action: #selector(MyAppsViewController.autoRenewSwitchChanged(_:)))
         self.autoUpdateSwitch = autoSwitch
-        self.navigationItem.rightBarButtonItem = UIBarButtonItem(customView: autoSwitch)
+        self.autoRenewSwitch = renewSwitch
+        let topStack = UIStackView(arrangedSubviews: [autoStack, renewStack])
+        topStack.axis = .horizontal
+        topStack.alignment = .center
+        topStack.spacing = 12
+        self.navigationItem.rightBarButtonItem = UIBarButtonItem(customView: topStack)
         #endif
     }
 
@@ -181,7 +210,7 @@ class MyAppsViewController: UICollectionViewController
     {
         UserDefaults.standard.isAutoUpdateExperimentalEnabled = sender.isOn
         if sender.isOn {
-            ToastView(text: "Auto-update ligado (experimental)", detailText: "Atualiza sozinho 24h quando chegar atualização.").show(in: self)
+            ToastView(text: "Auto-update sempre ligado", detailText: "Atualiza sozinho quando chegar atualização, até você desligar.").show(in: self)
             UserDefaults.standard.autoUpdateLastCheckDate = Date()
             self.performCheckForUpdates()
             // Update ja conhecido instala na hora, sem esperar o fetch.
@@ -193,6 +222,18 @@ class MyAppsViewController: UICollectionViewController
             ToastView(text: "Auto-update desligado", detailText: "Atualizações só manuais.").show(in: self)
         }
     }
+
+    @objc private func autoRenewSwitchChanged(_ sender: UISwitch)
+    {
+        UserDefaults.standard.isAutoRenewAlwaysEnabled = sender.isOn
+        if sender.isOn {
+            ToastView(text: "Renovar sempre ligado", detailText: "Renovo sozinho apps vencendo em menos de 3 dias, para +7 dias.").show(in: self)
+            AppManager.shared.autoRenewAppsIfEnabled(presentingViewController: self, announceStatus: true)
+            (UIApplication.shared.delegate as? AppDelegate)?.scheduleAutoUpdateBackgroundTask()
+        } else {
+            ToastView(text: "Renovar sempre desligado", detailText: "Renovação só manual, tocando nos dias.").show(in: self)
+        }
+    }
     #endif
     
     override func viewIsAppearing(_ animated: Bool)
@@ -200,6 +241,7 @@ class MyAppsViewController: UICollectionViewController
         super.viewIsAppearing(animated)
         #if !os(tvOS)
         self.autoUpdateSwitch?.isOn = UserDefaults.standard.isAutoUpdateExperimentalEnabled
+        self.autoRenewSwitch?.isOn = UserDefaults.standard.isAutoRenewAlwaysEnabled
         #endif
         
         Task { @MainActor [weak self] in
@@ -215,6 +257,9 @@ class MyAppsViewController: UICollectionViewController
         self.collectionView.reloadData()
 
         self.update()
+
+        // Renovar sempre: ao abrir My Apps, renova vencendo em <3 dias.
+        AppManager.shared.autoRenewAppsIfEnabled(presentingViewController: self)
 
         // Recheca o ponto de status toda vez que a aba aparece (antes so na
         // abertura): se a VPN ligou depois, reinicia o minimuxer e atualiza.
@@ -1999,6 +2044,7 @@ private extension MyAppsViewController
                     self.collectionView.layoutIfNeeded()
                     self.collectionView.reloadData()
                     
+                    if self.lastNewUpdateNotificationCount > 0 { return }
                     let text = updateCount == 1 ? "1 atualização disponível" : "\(updateCount) atualizações disponíveis"
                     // Status real: nao dizer "atualizando" se esta em
                     // cooldown/erro; o auto anuncia o estado dele em seguida.
@@ -2088,9 +2134,30 @@ private extension MyAppsViewController
             
             await MainActor.run {
                 self.isCheckingForUpdates = false
+                // Notificacao dentro do app: banner/toast uma vez por
+                // versao nova (sem push externo, sem repetir no polling).
+                self.lastNewUpdateNotificationCount = 0
+                let context = DatabaseManager.shared.viewContext
+                let installedApps = (try? context.fetch(InstalledApp.fetchRequest())) ?? []
+                var notified = UserDefaults.standard.notifiedUpdateVersions
+                for app in installedApps where app.hasUpdate {
+                    guard let latest = app.storeApp?.latestSupportedVersion else { continue }
+                    let key = "\(app.bundleIdentifier)-\(latest.version)-\(latest.buildVersion ?? "")"
+                    guard !notified.contains(key) else { continue }
+                    notified.append(key)
+                    self.lastNewUpdateNotificationCount += 1
+                    let versionText = latest.buildVersion.map { "\(latest.version) (\($0))" } ?? latest.version
+                    let toast = ToastView(text: "Atualização chegou: \(app.name)", detailText: "Versão \(versionText) disponível no Junior IPAS.")
+                    toast.preferredDuration = 8
+                    toast.show(in: self)
+                }
+                // Mantem so as ultimas 50 chaves.
+                UserDefaults.standard.notifiedUpdateVersions = Array(notified.suffix(50))
                 // Abrir My Apps / pull-to-refresh tambem dispara o auto-update
-                // (alem do hook no fetch de sources).
+                // (alem do hook no fetch de sources). Renovar entra na fila
+                // sequencial pelo mesmo lock, sem colidir.
                 AppManager.shared.autoUpdateAppsIfEnabled(presentingViewController: self, announceStatus: true)
+                AppManager.shared.autoRenewAppsIfEnabled(presentingViewController: self)
                 
                 // Call update() _after_ setting isCheckingForUpdates to false so it will actually update collection view,
                 // but _before_ calling sender.endRefreshing() to avoid weird animation.
