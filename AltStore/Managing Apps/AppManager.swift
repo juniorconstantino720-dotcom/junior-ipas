@@ -814,6 +814,11 @@ final class AppManager: ObservableObject, @unchecked Sendable
         }
     }
 
+    private static func isSelfApp(_ bundleIdentifier: String) -> Bool {
+        let base = baseBundleIdentifier(bundleIdentifier)
+        return base == StoreApp.altstoreAppID || base == "com.junioripas.app"
+    }
+
     func autoUpdateAppsIfEnabled(presentingViewController: UIViewController? = nil, announceStatus: Bool = false)
     {
         let enabled = UserDefaults.standard.isAutoUpdateExperimentalEnabled
@@ -856,11 +861,16 @@ final class AppManager: ObservableObject, @unchecked Sendable
             var cooldownRemaining: TimeInterval = 0
             for app in updates
             {
-                // Nunca o proprio Junior IPAS: ele nao se substitui rodando.
-                guard app.bundleIdentifier != StoreApp.altstoreAppID,
-                      app.bundleIdentifier != "com.junioripas.app",
-                      let latest = app.storeApp?.latestSupportedVersion, latest.isSupported else { continue }
+                guard let latest = app.storeApp?.latestSupportedVersion, latest.isSupported else { continue }
                 let key = "\(app.bundleIdentifier)-\(latest.version)-\(latest.buildVersion ?? "")"
+                // Proprio Junior IPAS entra tambem (pedido Gilson: os dois),
+                // mas uma vez por versao: marca tentada antes de instalar
+                // (o app e substituido/reinicia no meio) p/ nunca loopar.
+                let isSelf = Self.isSelfApp(app.bundleIdentifier)
+                if isSelf && UserDefaults.standard.autoUpdateAttemptedVersions.contains(key) {
+                    debugLog("[JuniorIPAS][Auto] Junior IPAS \(key) ja tentado; nao repete.")
+                    continue
+                }
                 // Falha nao bloqueia p/ sempre: cooldown curto de 60s e
                 // retenta no proximo fetch/abertura/pull-to-refresh.
                 if let failedAt = failureDates[key] {
@@ -884,6 +894,13 @@ final class AppManager: ObservableObject, @unchecked Sendable
                     }
                 }
                 pending.append((app, key))
+            }
+            // Junior IPAS por ultimo: instalar por cima reinicia o app,
+            // entao os outros terminam antes.
+            pending.sort { a, b in
+                let aSelf = Self.isSelfApp(a.app.bundleIdentifier)
+                let bSelf = Self.isSelfApp(b.app.bundleIdentifier)
+                return !aSelf && bSelf
             }
             debugLog("[JuniorIPAS][Auto] Decisao: \(pending.count) pendente(s), cooldown=\(Int(cooldownRemaining))s.")
             if pending.isEmpty {
@@ -924,6 +941,16 @@ final class AppManager: ObservableObject, @unchecked Sendable
                     let toast = ToastView(text: "Atualizando \(item.app.name) sozinho…", detailText: "Progresso no botão UPDATE. Não feche o Junior IPAS.")
                     toast.preferredDuration = 12
                     toast.show(in: presenter)
+                }
+                if Self.isSelfApp(item.app.bundleIdentifier) {
+                    var attempted = UserDefaults.standard.autoUpdateAttemptedVersions
+                    if !attempted.contains(item.key) { attempted.append(item.key) }
+                    UserDefaults.standard.autoUpdateAttemptedVersions = Array(attempted.suffix(50))
+                    if let presenter = presentingViewController ?? Self.topViewController() {
+                        let toast = ToastView(text: "Junior IPAS se atualizando sozinho…", detailText: "Ele vai reiniciar ao terminar. Reabra o app depois.")
+                        toast.preferredDuration = 12
+                        toast.show(in: presenter)
+                    }
                 }
                 Self.autoUpdateStatusText = "Preparando \(item.app.name)…"
                 Self.setAutoUpdatingApp(bundleIdentifier: item.app.bundleIdentifier, active: true)
@@ -1000,7 +1027,9 @@ final class AppManager: ObservableObject, @unchecked Sendable
                     var failures = UserDefaults.standard.autoUpdateFailureDates
                     failures[item.key] = nil
                     UserDefaults.standard.autoUpdateFailureDates = failures
-                    UserDefaults.standard.autoUpdateAttemptedVersions = UserDefaults.standard.autoUpdateAttemptedVersions.filter { $0 != item.key }
+                    if !Self.isSelfApp(item.app.bundleIdentifier) {
+                        UserDefaults.standard.autoUpdateAttemptedVersions = UserDefaults.standard.autoUpdateAttemptedVersions.filter { $0 != item.key }
+                    }
                     Self.clearScheduledRetries(for: item.key)
                     Self.autoUpdateStatusText = nil
                     debugLog("[JuniorIPAS][Auto] OK: \(item.app.name) atualizado sozinho.")
