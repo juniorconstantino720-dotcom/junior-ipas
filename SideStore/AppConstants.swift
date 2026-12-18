@@ -39,6 +39,7 @@ public enum AppConstants {
         public static let fetchTimeout: TimeInterval  = 15.0
         public static let defaultSourcesURL           = URL(string: "https://juniorconstantino720-dotcom.github.io/nexus-strike/recommended.json")!
         public static let sideStoreCommunitySourceURL = URL(string: "https://juniorconstantino720-dotcom.github.io/nexus-strike/source.json")!
+        public static let juniorIPASSourceURL         = URL(string: "https://raw.githubusercontent.com/juniorconstantino720-dotcom/junior-ipas/staging/docs/source.json")!
         public static let sideStoreFallbackIconURL    = URL(string: "https://sidestore.io/apps-v2.json/apps/sidestore/icon.png")!
         public static let sideStoreWebsite            = URL(string: "https://sidestore.io")!
     }

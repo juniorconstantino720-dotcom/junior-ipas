@@ -226,6 +226,20 @@ public class DatabaseManager: @unchecked Sendable
             
             // Make sure to always update source URL to be current.
             try! altStoreSource.setSourceURL(Source.altStoreSourceURL)
+
+            // Junior IPAS: source propria semeada sempre (senao update dele
+            // nunca puxa: source padrao e a do Nexus, sem o Junior dentro).
+            let juniorSourceID = try! Source.sourceID(from: AppConstants.Sources.juniorIPASSourceURL)
+            let juniorSource: Source
+            if let source = Source.first(satisfying: NSPredicate(format: "%K == %@", #keyPath(Source.identifier), juniorSourceID), in: context)
+            {
+                juniorSource = source
+            }
+            else
+            {
+                juniorSource = Source.make(name: "Junior IPAS", groupID: "com.junioripas.source", sourceURL: AppConstants.Sources.juniorIPASSourceURL, context: context)
+            }
+            try! juniorSource.setSourceURL(AppConstants.Sources.juniorIPASSourceURL)
             
             let storeApp: StoreApp
             
@@ -236,8 +250,9 @@ public class DatabaseManager: @unchecked Sendable
             else
             {
                 storeApp = StoreApp.makeAltStoreApp(version: localAppBundle.version, buildVersion: nil, in: context)
-                storeApp.source = altStoreSource
+                storeApp.source = juniorSource
             }
+            if storeApp.source?.identifier != juniorSource.identifier { storeApp.source = juniorSource }
                         
             let serialNumber = CertificateManager.shared.getSigningCertificate(at: Bundle.Info.activeBundleURL)?.serialNumber
             
