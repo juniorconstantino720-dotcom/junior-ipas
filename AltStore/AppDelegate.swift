@@ -188,6 +188,8 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
                 debugLog("Reconcile any staged drafts completed.")
                 
                 await WidgetDataManager.publishCurrentInstalledAppsIfNeeded(in: DatabaseManager.shared.viewContext)
+                // Junior IPAS: apagar cache/IPA antigo ao abrir.
+                AppManager.shared.purgeDisposableCachesIfIdle()
                 
                 if isFirstLaunch
                 {

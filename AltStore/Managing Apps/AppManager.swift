@@ -114,7 +114,7 @@ final class AppManager: ObservableObject, @unchecked Sendable
                 #endif
 
                 let active = installedApps.filter { !$0.isDeleted }
-                let ids = Set(active.map(\.resignedBundleIdentifier))
+                let ids = Set(active.flatMap { [$0.bundleIdentifier, $0.resignedBundleIdentifier] })
                 let sigs = Set(active.compactMap(\.appBundleFingerprint))
 
                 return (ids, sigs, altStore)
@@ -123,6 +123,10 @@ final class AppManager: ObservableObject, @unchecked Sendable
             await scheduleExpirationWarning(for: altStoreApp, in: dbBackgroundContext)
 
             CacheAppOperation.pruneUnusedCaches(activeSignatures: activeSignatures, activeBundleIDs: activeBundleIDs) { [weak self] in
+                self?.isActivelyManagingApp(withBundleID: $0) ?? false
+            }
+            // Junior IPAS: nao guardar IPA/cache apos uso (18 GB acumulados).
+            CacheManager.shared.purgeDisposableCaches(activeSignatures: activeSignatures, activeBundleIDs: activeBundleIDs) { [weak self] in
                 self?.isActivelyManagingApp(withBundleID: $0) ?? false
             }
         } catch {
@@ -162,6 +166,22 @@ final class AppManager: ObservableObject, @unchecked Sendable
         return activeApps.filter { $0.bundleIdentifier != StoreApp.altstoreAppID }
     }
     
+    // Junior IPAS: limpeza ao abrir e apos instalar/atualizar/renovar.
+    // So roda sem operacao em andamento p/ nao apagar download em curso.
+    func purgeDisposableCachesIfIdle() {
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 3) { [weak self] in
+            guard let self, !self.isActivelyManagingAnyApp else { return }
+            let context = DatabaseManager.shared.persistentContainer.newBackgroundContext()
+            context.perform {
+                let apps = InstalledApp.all(in: context)
+                CacheManager.shared.purgeDisposableCaches(
+                    activeSignatures: Set(apps.compactMap(\.appBundleFingerprint)),
+                    activeBundleIDs: Set(apps.flatMap { [$0.bundleIdentifier, $0.resignedBundleIdentifier] })
+                ) { [weak self] in self?.isActivelyManagingApp(withBundleID: $0) ?? false }
+            }
+        }
+    }
+
     func clearAppCache(completion: @escaping (Result<Void, Error>) -> Void)
     {
         Task.detached {
@@ -525,6 +545,7 @@ final class AppManager: ObservableObject, @unchecked Sendable
                         UIApplication.shared.open(installedApp.openAppURL)
                     }
                 }
+                self.purgeDisposableCachesIfIdle()
                 completionHandler(result)
             }
         )
@@ -602,7 +623,10 @@ final class AppManager: ObservableObject, @unchecked Sendable
             .update(appVersion, customBundleIdentifier: installedApp.customBundleIdentifier), 
             handler: pipelineHandler, 
             dbContext: dbContext, 
-            completionHandler: completionHandler
+            completionHandler: { [weak self] result in
+                self?.purgeDisposableCachesIfIdle()
+                completionHandler(result)
+            }
         )
         return group.progress
     }
@@ -627,7 +651,9 @@ final class AppManager: ObservableObject, @unchecked Sendable
         actualGroup.activeTask = Task.detached {
             do {
                 try await self.pipelineRunner.perform(installedApps.map { .refresh($0) }, handler: pipelineHandler, group: actualGroup)
+                self.purgeDisposableCachesIfIdle()
             } catch {
+                self.purgeDisposableCachesIfIdle()
                 actualGroup.error = error
                 let results = Dictionary(uniqueKeysWithValues: installedApps.map { ($0.bundleIdentifier, Result<InstalledApp, Error>.failure(error)) })
                 actualGroup.completionHandler?(results)

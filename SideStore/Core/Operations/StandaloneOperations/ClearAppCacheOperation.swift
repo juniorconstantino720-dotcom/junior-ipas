@@ -67,6 +67,15 @@ class ClearAppCacheOperation: BaseStandaloneOperation<StandaloneOperationContext
         do { try await self.removeUninstalledAppBackupDirectories() }
         catch { allErrors.append(error) }
         
+        // Junior IPAS: apagar tambem IPA/resignados/payloads antigos.
+        let sets = await DatabaseManager.shared.persistentContainer.performBackgroundTask { context -> (Set<String>, Set<String>) in
+            let apps = InstalledApp.all(in: context)
+            return (Set(apps.compactMap(\.appBundleFingerprint)), Set(apps.flatMap { [$0.bundleIdentifier, $0.resignedBundleIdentifier] }))
+        }
+        CacheManager.shared.purgeDisposableCaches(activeSignatures: sets.0, activeBundleIDs: sets.1) {
+            AppManager.shared.isActivelyManagingApp(withBundleID: $0)
+        }
+
         self.setProgress(90)
         if !allErrors.isEmpty {
             throw OperationError.cacheClearError(errors: allErrors.map { $0.localizedDescription })

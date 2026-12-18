@@ -83,6 +83,18 @@ public final class CacheManager {
         
         // 2. Temporary directory size
         totalSize += getDirectorySize(at: fileManager.temporaryDirectory)
+
+        // 2b. Resigned IPAs/apps + stray .ipa files (nunca guardar IPA apos uso)
+        totalSize += getDirectorySize(at: resignedAppsDirectory)
+        if let appDirs = try? fileManager.contentsOfDirectory(at: InstalledApp.appsDirectoryURL, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]) {
+            for dir in appDirs where dir.lastPathComponent != "Payloads" {
+                if let files = try? fileManager.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.fileSizeKey], options: [.skipsHiddenFiles]) {
+                    for file in files where file.pathExtension.lowercased() == "ipa" {
+                        totalSize += calculateSize(of: file)
+                    }
+                }
+            }
+        }
         
         // 3. Uninstalled app backup directories size
         if let backupsDirectory = fileManager.appBackupsDirectory,
@@ -131,6 +143,53 @@ public final class CacheManager {
         }
     }
     
+    // Junior IPAS: limpeza agressiva segura. Apaga sempre IPA/temporarios/
+    // resignados e payloads de versoes antigas. Mantem SO o bundle atual de
+    // cada app instalado (necessario p/ renovar), certificado/perfis e
+    // backup de app instalado. Chamar so sem operacao em andamento.
+    public func purgeDisposableCaches(activeSignatures: Set<String>, activeBundleIDs: Set<String>, isActivelyManaging: (String) -> Bool) {
+        let fm = FileManager.default
+        func wipeContents(of dir: URL) {
+            guard let items = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil, options: []) else { return }
+            for item in items { try? fm.removeItem(at: item) }
+        }
+        // Temporarios (downloads/extracoes) e resignados: nunca guardar.
+        wipeContents(of: fm.temporaryDirectory)
+        wipeContents(of: resignedAppsDirectory)
+        // Cache de imagens.
+        if let caches = fm.urls(for: .cachesDirectory, in: .userDomainMask).first {
+            try? fm.removeItem(at: caches.appendingPathComponent("io.sidestore.Nuke"))
+        }
+        URLCache.shared.removeAllCachedResponses()
+        // Payloads de versoes antigas (assinatura fora dos apps atuais).
+        let payloads = InstalledApp.appsDirectoryURL.appendingPathComponent("Payloads")
+        if let dirs = try? fm.contentsOfDirectory(at: payloads, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]) {
+            for dir in dirs where !activeSignatures.contains(dir.lastPathComponent) {
+                try? fm.removeItem(at: dir)
+            }
+        }
+        // Pastas de apps nao instalados + qualquer .ipa guardado.
+        if let dirs = try? fm.contentsOfDirectory(at: InstalledApp.appsDirectoryURL, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]) {
+            for dir in dirs where dir.lastPathComponent != "Payloads" {
+                if !activeBundleIDs.contains(dir.lastPathComponent) && !isActivelyManaging(dir.lastPathComponent) {
+                    try? fm.removeItem(at: dir)
+                } else if let files = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) {
+                    for file in files where file.pathExtension.lowercased() == "ipa" {
+                        try? fm.removeItem(at: file)
+                    }
+                }
+            }
+        }
+        // Backups de apps nao instalados.
+        if let backups = fm.appBackupsDirectory,
+           let dirs = try? fm.contentsOfDirectory(at: backups, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]) {
+            for dir in dirs where !activeBundleIDs.contains(dir.lastPathComponent) && !isActivelyManaging(dir.lastPathComponent) {
+                try? fm.removeItem(at: dir)
+            }
+        }
+        debugLog("[CacheManager] Limpeza agressiva concluida (IPA/temporarios/payloads antigos).")
+    }
+
     public func delete(at url: URL) throws {
         try FileManager.default.removeItem(at: url)
     }
