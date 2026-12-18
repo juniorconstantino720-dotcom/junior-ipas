@@ -306,6 +306,15 @@ class InstallAppOperationContext: PipelineOperationContext
     }()
 
     var ipaURL: URL?
+    // Junior IPAS: IPA grande (>700MB) nunca vai inteiro p/ memoria (Data/minimuxer
+    // crashava >2GB). Vai pelo bundle, arquivo a arquivo (streaming AFC).
+    var isLargeApp: Bool {
+        if let ipaURL, let size = try? ipaURL.resourceValues(forKeys: [.fileSizeKey]).fileSize, Int64(size) > 700_000_000 { return true }
+        if let bundle = resignedAppBundle ?? targetAppBundle,
+           let size = FileManager.default.directorySize(at: bundle.fileURL), Int64(size) > 700_000_000 { return true }
+        return false
+    }
+    var useResignedIPA: Bool { UserDefaults.standard.preferResignedIPA && !isLargeApp }
     var resignedAppBundle: ALTApplication?
     var installedApp: InstalledApp?
     var appBundleFingerprint: String?

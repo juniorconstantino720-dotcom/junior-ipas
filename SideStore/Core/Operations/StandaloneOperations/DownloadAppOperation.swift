@@ -234,7 +234,9 @@ final class DownloadAppOperation: BasePipelineOperation<InstallAppOperationConte
             
             // Use context's temporaryDirectory to ensure .ipa isn't deleted before we're done installing.
             let ipaURL = self.context.temporaryDirectory.appendingPathComponent("App.ipa")
-            try FileManager.default.copyItem(at: fileURL, to: ipaURL)
+            // Hard link: sem duplicar IPA grande no disco; fallback copia.
+            do { try FileManager.default.linkItem(at: fileURL, to: ipaURL) }
+            catch { try FileManager.default.copyItem(at: fileURL, to: ipaURL) }
             
             self.context.ipaURL = ipaURL
         }
@@ -345,8 +347,8 @@ final class DownloadAppOperation: BasePipelineOperation<InstallAppOperationConte
         debugLog("[JuniorIPAS] Pre-checagem: internet \(viaWiFi ? "Wi-Fi" : "celular/outra"), apps instalados \(installedCount) (limite conta gratuita: 3 slots / 10 App IDs por semana).")
         if expectedSize > 0,
            let free = try? URL(fileURLWithPath: NSHomeDirectory()).resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage,
-           free < expectedSize * 2 {
-            throw OperationError.invalidParameters("Espaço livre insuficiente para baixar e instalar (precisa de ~\(ByteCountFormatter.string(fromByteCount: expectedSize * 2, countStyle: .file))). Libere espaço e tente de novo.")
+           free < expectedSize * 3 + 500_000_000 {
+            throw OperationError.invalidParameters("Espaço livre insuficiente para baixar e instalar (precisa de ~\(ByteCountFormatter.string(fromByteCount: expectedSize * 3 + 500_000_000, countStyle: .file))). Libere espaço e tente de novo.")
         }
     }
 
