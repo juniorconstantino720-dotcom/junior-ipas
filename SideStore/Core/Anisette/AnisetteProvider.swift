@@ -9,8 +9,55 @@
 import Foundation
 import SideSign
 
+
+// Junior IPAS: login used to spin forever when an anisette server or Apple
+// hung without answering (no timeout anywhere in the sign-in path).
+// Race the work against a deadline and surface OperationError.timedOut so
+// the UI stops loading and the user can retry.
+enum JuniorTimeout {
+    private final class OnceBox<T>: @unchecked Sendable {
+        private let lock = NSLock()
+        private var finished = false
+        private var continuation: CheckedContinuation<T, Error>?
+
+        func set(_ continuation: CheckedContinuation<T, Error>) {
+            lock.lock(); self.continuation = continuation; lock.unlock()
+        }
+
+        func finish(_ result: Result<T, Error>) {
+            lock.lock()
+            guard !finished, let continuation else { lock.unlock(); return }
+            finished = true
+            lock.unlock()
+            continuation.resume(with: result)
+        }
+    }
+
+    static func run<T>(seconds: TimeInterval, _ work: @escaping () async throws -> T) async throws -> T {
+        let box = OnceBox<T>()
+        return try await withCheckedThrowingContinuation { continuation in
+            box.set(continuation)
+            Task {
+                do { box.finish(.success(try await work())) }
+                catch { box.finish(.failure(error)) }
+            }
+            Task {
+                try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+                box.finish(.failure(OperationError.timedOut))
+            }
+        }
+    }
+}
+
 enum AnisetteProvider {
     static func fetch(handler: AnisetteServerHandler? = nil) async throws -> ALTAnisetteData {
+        // 45s cap: a dead anisette server must fail, not hang sign-in forever.
+        return try await JuniorTimeout.run(seconds: 45) {
+            try await fetchInternal(handler: handler)
+        }
+    }
+
+    private static func fetchInternal(handler: AnisetteServerHandler? = nil) async throws -> ALTAnisetteData {
         if UserDefaults.standard.useOnDeviceAnisette {
             debugLog("[AnisetteProvider] Fetching anisette via On-Device Anisette (ODA)...")
             do {
