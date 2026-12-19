@@ -126,9 +126,13 @@ final class AppManager: ObservableObject, @unchecked Sendable
                 self?.isActivelyManagingApp(withBundleID: $0) ?? false
             }
             // Junior IPAS: nao guardar IPA/cache apos uso (18 GB acumulados).
-            CacheManager.shared.purgeDisposableCaches(activeSignatures: activeSignatures, activeBundleIDs: activeBundleIDs) { [weak self] in
+            CacheManager.shared.purgeDisposableCaches(activeSignatures: activeSignatures, activeBundleIDs: activeBundleIDs, isActivelyManaging: { [weak self] in
                 self?.isActivelyManagingApp(withBundleID: $0) ?? false
-            }
+            }, shouldProceed: { [weak self] in
+                // Instalacao pode ter comecado durante o reconcile: nao
+                // apagar temporario em uso (erro 260 arquivo nao encontrado).
+                !(self?.isActivelyManagingAnyApp ?? true)
+            })
         } catch {
             debugLog("[AppManager] Error reconciling installed apps: \(error)")
         }
@@ -176,8 +180,10 @@ final class AppManager: ObservableObject, @unchecked Sendable
                 let apps = InstalledApp.all(in: context)
                 CacheManager.shared.purgeDisposableCaches(
                     activeSignatures: Set(apps.compactMap(\.appBundleFingerprint)),
-                    activeBundleIDs: Set(apps.flatMap { [$0.bundleIdentifier, $0.resignedBundleIdentifier] })
-                ) { [weak self] in self?.isActivelyManagingApp(withBundleID: $0) ?? false }
+                    activeBundleIDs: Set(apps.flatMap { [$0.bundleIdentifier, $0.resignedBundleIdentifier] }),
+                    isActivelyManaging: { [weak self] in self?.isActivelyManagingApp(withBundleID: $0) ?? false },
+                    shouldProceed: { [weak self] in !(self?.isActivelyManagingAnyApp ?? true) }
+                )
             }
         }
     }
