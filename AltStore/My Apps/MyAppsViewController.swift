@@ -3079,7 +3079,8 @@ extension MyAppsViewController: UIDocumentPickerDelegate
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL])
     {
         guard let fileURL = urls.first else { return }
-        
+        CacheManager.shared.protectFromPurge(fileURL)
+
         InstallAppDialog.present(ipaURL: fileURL, from: self) { [weak self] in
             self?.sideloadApp(at: fileURL) { (result) in
                 debugLog("Sideloaded app at \(fileURL) with result: \(result)")
