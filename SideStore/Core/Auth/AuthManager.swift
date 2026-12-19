@@ -118,6 +118,60 @@ public final class AuthManager: @unchecked Sendable {
         }
     }
 
+
+    // Junior IPAS: Apple session (xcode token) expires on Apple's side and
+    // every portal call then fails with SideSign.ServerError 3
+    // ("Your session has expired. Please log in."). The password is already
+    // stored in the keychain from sign-in, so re-authenticate silently and
+    // let the caller retry once instead of forcing a manual login.
+    // If Apple demands a 2FA code we cannot answer without the user, so we
+    // cancel and the original error surfaces for a manual login.
+    public static func isSessionExpired(_ error: Error) -> Bool {
+        let nsError = error as NSError
+        if nsError.domain.contains("ServerError") && nsError.code == 3 {
+            return true
+        }
+        return error.localizedDescription.localizedCaseInsensitiveContains("session has expired")
+    }
+
+    private var lastSilentRefreshAttempt: Date?
+
+    public func refreshSessionSilently() async throws {
+        _ = try await TaskChainCoalescer.shared.coalesce(key: "apple_session_refresh") {
+            if let lastAttempt = self.lastSilentRefreshAttempt,
+               Date().timeIntervalSince(lastAttempt) < 600 {
+                debugLog("[AuthManager] Silent session refresh skipped (cooldown).")
+                throw OperationError.notAuthenticated
+            }
+            self.lastSilentRefreshAttempt = Date()
+
+            guard let appleID = self.currentAppleID,
+                  let password = self.password else {
+                debugLog("[AuthManager] Silent session refresh impossible: no stored credentials.")
+                throw OperationError.notAuthenticated
+            }
+
+            debugLog("[AuthManager] Session expired. Refreshing silently with stored credentials...")
+            let anisetteData = try await AnisetteProvider.fetch()
+            let xcodeVersion = await AnisetteConfigManager.shared.resolvedXcodeVersion()
+            let (_, session) = try await self.signIn(
+                appleID: appleID,
+                password: password,
+                anisetteData: anisetteData,
+                xcodeVersion: xcodeVersion,
+                verificationHandler: { _ in
+                    debugLog("[AuthManager] Silent refresh needs a 2FA code; manual login required.")
+                    return .cancel
+                }
+            )
+            self.adsid = session.dsid
+            self.xcodeToken = session.authToken
+            self.session = session
+            debugLog("[AuthManager] Session refreshed silently.")
+            return true
+        }
+    }
+
     public func getAuthenticatedTeam() async throws -> ALTTeam {
         if let team = self.team {
             return team
