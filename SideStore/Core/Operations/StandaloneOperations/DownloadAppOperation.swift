@@ -334,7 +334,11 @@ final class DownloadAppOperation: BasePipelineOperation<InstallAppOperationConte
                 if isInvalidResponse {
                     try? FileManager.default.removeItem(at: Self.resumeDataURL(for: downloadURL))
                 }
-                let retryable = isInvalidResponse || (nsError.domain == NSURLErrorDomain && nsError.code != NSURLErrorCancelled)
+                var isNoConnection = false
+                if let operationError = error as? OperationError, case .noConnection = operationError {
+                    isNoConnection = true
+                }
+                let retryable = isInvalidResponse || isNoConnection || (nsError.domain == NSURLErrorDomain && nsError.code != NSURLErrorCancelled)
                 debugLog("[JuniorIPAS] Download tentativa \(attempt) falhou: \(error.localizedDescription)")
                 guard retryable, attempt < 3 else { break }
                 try await Task.sleep(nanoseconds: UInt64(attempt) * 2_000_000_000)
@@ -350,8 +354,14 @@ final class DownloadAppOperation: BasePipelineOperation<InstallAppOperationConte
             }
             delegate.cacheURL = cacheURL
             delegate.resumeDataURL = Self.resumeDataURL(for: downloadURL)
-            let config = URLSessionConfiguration.background(withIdentifier: "com.junioripas.download." + cacheURL.deletingPathExtension().lastPathComponent)
-            config.waitsForConnectivity = true
+            // Identificador unico por tentativa: reusar o mesmo ID de sessao
+            // background de uma tentativa anterior (task zumbi registrada no
+            // sistema) fazia o download novo travar sem progresso (ex.: 30%).
+            let config = URLSessionConfiguration.background(withIdentifier: "com.junioripas.download." + UUID().uuidString)
+            // Sem waitsForConnectivity: se a rede cair, falha e o retry tenta
+            // de novo, em vez de esperar calado por ate 1h.
+            config.waitsForConnectivity = false
+            config.timeoutIntervalForRequest = 30
             config.timeoutIntervalForResource = 60 * 60
             config.httpMaximumConnectionsPerHost = 6
             config.allowsCellularAccess = true
@@ -503,14 +513,45 @@ private final class DownloadProgressDelegate: NSObject, URLSessionDownloadDelega
     private var continuation: ((Result<URL, Error>) -> Void)?
     private var hasResumed = false
     private let lock = NSLock()
+    // Watchdog anti-trava: sem bytes novos por 30s = cancela e o retry
+    // do downloadFile tenta de novo (manual e auto). Antes, rede parada
+    // no meio deixava "Baixando X%" pra sempre (timeout era 1h).
+    private var lastActivityTime = CFAbsoluteTimeGetCurrent()
+    private var lastTotalBytes: Int64 = -1
+    private var watchdog: DispatchSourceTimer?
     
     init(progress: Progress, completion: @escaping (Result<URL, Error>) -> Void) {
         self.progress = progress
         self.continuation = completion
         super.init()
+        self.startWatchdog()
+    }
+
+    private func startWatchdog() {
+        let timer = DispatchSource.makeTimerSource(queue: DispatchQueue.global(qos: .utility))
+        timer.schedule(deadline: .now() + 5, repeating: 5)
+        timer.setEventHandler { [weak self] in
+            guard let self else { return }
+            self.lock.lock()
+            let done = self.hasResumed
+            let idle = CFAbsoluteTimeGetCurrent() - self.lastActivityTime
+            self.lock.unlock()
+            guard !done, idle > 30 else { return }
+            debugLog("[JuniorIPAS] Download sem progresso ha \(Int(idle))s; cancelando para tentar de novo.")
+            self.task?.cancel()
+            self.finish(with: .failure(OperationError.noConnection(reason: "Download travou sem progresso. Tentando de novo...")))
+        }
+        timer.resume()
+        self.watchdog = timer
     }
     
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64, totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
+        if totalBytesWritten != self.lastTotalBytes {
+            self.lastTotalBytes = totalBytesWritten
+            self.lock.lock()
+            self.lastActivityTime = CFAbsoluteTimeGetCurrent()
+            self.lock.unlock()
+        }
         if totalBytesExpectedToWrite > 0 {
             let fraction = Double(totalBytesWritten) / Double(totalBytesExpectedToWrite)
             self.progress.completedUnitCount = Int64(fraction * 75.0)
@@ -586,6 +627,8 @@ private final class DownloadProgressDelegate: NSObject, URLSessionDownloadDelega
         defer { lock.unlock() }
         guard !hasResumed else { return }
         hasResumed = true
+        watchdog?.cancel()
+        watchdog = nil
         continuation?(result)
         continuation = nil
     }
