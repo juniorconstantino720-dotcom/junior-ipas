@@ -59,6 +59,20 @@ final class DownloadAppOperation: BasePipelineOperation<InstallAppOperationConte
         return cacheDirectory.appendingPathComponent("resume-\(String(hash, radix: 16)).data")
     }
 
+    // Resume velho guarda o redirect assinado do GitHub ja expirado:
+    // reusar gera HTTP 618/403 em toda tentativa. So retoma se recente.
+    private static func freshResumeData(for url: URL) -> Data? {
+        let resumeURL = resumeDataURL(for: url)
+        guard let data = try? Data(contentsOf: resumeURL), !data.isEmpty else { return nil }
+        if let attrs = try? FileManager.default.attributesOfItem(atPath: resumeURL.path),
+           let modified = attrs[.modificationDate] as? Date,
+           Date().timeIntervalSince(modified) > 30 * 60 {
+            try? FileManager.default.removeItem(at: resumeURL)
+            return nil
+        }
+        return data
+    }
+
     init(app: AppProtocol, destinationURL: URL, context: InstallAppOperationContext) throws {
         self.app = app
 
@@ -282,9 +296,20 @@ final class DownloadAppOperation: BasePipelineOperation<InstallAppOperationConte
                 self.pruneDownloadCache(keeping: cacheURL)
                 self.setProgress(75)
                 return fileURL
-            } catch let error as NSError {
+            } catch {
                 lastError = error
-                let retryable = error.domain == NSURLErrorDomain && error.code != NSURLErrorCancelled
+                let nsError = error as NSError
+                var isInvalidResponse = false
+                if let operationError = error as? OperationError, case .invalidResponse = operationError {
+                    isInvalidResponse = true
+                }
+                // HTTP >= 400 (ex.: 618 do redirect assinado expirado) tambem
+                // tenta de novo, mas SEM o resume envenenado: pedido fresco
+                // gera um redirect novo do GitHub.
+                if isInvalidResponse {
+                    try? FileManager.default.removeItem(at: Self.resumeDataURL(for: downloadURL))
+                }
+                let retryable = isInvalidResponse || (nsError.domain == NSURLErrorDomain && nsError.code != NSURLErrorCancelled)
                 debugLog("[JuniorIPAS] Download tentativa \(attempt) falhou: \(error.localizedDescription)")
                 guard retryable, attempt < 3 else { break }
                 try await Task.sleep(nanoseconds: UInt64(attempt) * 2_000_000_000)
@@ -308,7 +333,7 @@ final class DownloadAppOperation: BasePipelineOperation<InstallAppOperationConte
             config.networkServiceType = .responsiveData
             let session = URLSession(configuration: config, delegate: delegate, delegateQueue: nil)
             let task: URLSessionDownloadTask
-            if let resumeData = try? Data(contentsOf: Self.resumeDataURL(for: downloadURL)), !resumeData.isEmpty {
+            if let resumeData = Self.freshResumeData(for: downloadURL) {
                 debugLog("[JuniorIPAS] Retomando download de onde parou.")
                 task = session.downloadTask(withResumeData: resumeData)
             } else {
@@ -494,6 +519,9 @@ private final class DownloadProgressDelegate: NSObject, URLSessionDownloadDelega
         if let resp = downloadTask.response as? HTTPURLResponse {
             debugLog("[DownloadAppOperation] downloadFile: completed with status \(resp.statusCode) at \(location.path)")
             if resp.statusCode >= 400 {
+                // Apaga o resume: ele aponta pro redirect assinado expirado
+                // e repetiria o mesmo HTTP (618/403) em toda tentativa.
+                if let resumeDataURL { try? FileManager.default.removeItem(at: resumeDataURL) }
                 let reason = resp.statusCode == 404 ? "IPA não encontrado no servidor (404). A source pode estar desatualizada." : "Servidor recusou o download (HTTP \(resp.statusCode)). Tente de novo em instantes."
                 finish(with: .failure(OperationError.invalidResponse(reason: reason)))
                 return
@@ -512,7 +540,10 @@ private final class DownloadProgressDelegate: NSObject, URLSessionDownloadDelega
     
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         if let error = error {
-            if let resumeData = (error as NSError).userInfo[NSURLSessionDownloadTaskResumeData] as? Data, let resumeDataURL {
+            let statusCode = (task.response as? HTTPURLResponse)?.statusCode ?? 0
+            if statusCode >= 400 {
+                if let resumeDataURL { try? FileManager.default.removeItem(at: resumeDataURL) }
+            } else if let resumeData = (error as NSError).userInfo[NSURLSessionDownloadTaskResumeData] as? Data, let resumeDataURL {
                 try? resumeData.write(to: resumeDataURL, options: .atomic)
                 debugLog("[JuniorIPAS] Download interrompido; progresso salvo para retomar.")
             }
