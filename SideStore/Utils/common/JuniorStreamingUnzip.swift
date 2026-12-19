@@ -346,7 +346,7 @@ enum JuniorStreamingUnzip {
 
                 stream.dst_ptr = outBuffer
                 stream.dst_size = chunkSize
-                let flags: Int32 = remaining == 0 ? COMPRESSION_STREAM_FINALIZE : 0
+                let flags: Int32 = remaining == 0 ? Int32(COMPRESSION_STREAM_FINALIZE.rawValue) : 0
                 let status = compression_stream_process(&stream, flags)
                 let written = chunkSize - stream.dst_size
                 if written > 0 {
