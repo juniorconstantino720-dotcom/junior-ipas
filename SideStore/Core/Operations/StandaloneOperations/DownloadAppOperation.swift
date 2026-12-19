@@ -312,8 +312,14 @@ final class DownloadAppOperation: BasePipelineOperation<InstallAppOperationConte
             return cacheURL
         }
 
+        // Rede instavel (-1005 conexao perdida / -1001 timeout, print
+        // 2026-12-19): 3 tentativas com espera curta nao bastavam e o
+        // erro cru em ingles subia pro usuario. Agora sao 6 tentativas
+        // com backoff crescente, esperando a rede voltar entre elas e
+        // retomando do resume salvo (nao re-baixa do zero).
+        let maxAttempts = 6
         var lastError: Error?
-        for attempt in 1...3 {
+        for attempt in 1...maxAttempts {
             if self.isCancelled { throw OperationError.cancelled }
             do {
                 let fileURL = try await self.downloadOnce(from: downloadURL, cacheURL: cacheURL)
@@ -338,13 +344,49 @@ final class DownloadAppOperation: BasePipelineOperation<InstallAppOperationConte
                 if let operationError = error as? OperationError, case .noConnection = operationError {
                     isNoConnection = true
                 }
-                let retryable = isInvalidResponse || isNoConnection || (nsError.domain == NSURLErrorDomain && nsError.code != NSURLErrorCancelled)
-                debugLog("[JuniorIPAS] Download tentativa \(attempt) falhou: \(error.localizedDescription)")
-                guard retryable, attempt < 3 else { break }
-                try await Task.sleep(nanoseconds: UInt64(attempt) * 2_000_000_000)
+                let transientCodes: Set<Int> = [NSURLErrorTimedOut, NSURLErrorNetworkConnectionLost,
+                                                NSURLErrorNotConnectedToInternet, NSURLErrorCannotConnectToHost,
+                                                NSURLErrorCannotFindHost, NSURLErrorDNSLookupFailed,
+                                                NSURLErrorInternationalRoamingOff, NSURLErrorDataNotAllowed,
+                                                NSURLErrorCallIsActive]
+                let retryable = isInvalidResponse || isNoConnection
+                    || (nsError.domain == NSURLErrorDomain && transientCodes.contains(nsError.code))
+                debugLog("[JuniorIPAS] Download tentativa \(attempt)/\(maxAttempts) falhou (codigo \(nsError.code)): \(error.localizedDescription)")
+                guard retryable, attempt < maxAttempts else { break }
+                if self.isCancelled { throw OperationError.cancelled }
+                // Backoff crescente (3, 6, 12, 20, 30s) + espera a rede
+                // voltar de verdade antes de gastar a proxima tentativa.
+                let delays: [UInt64] = [3, 6, 12, 20, 30]
+                let delay = delays[min(attempt - 1, delays.count - 1)]
+                debugLog("[JuniorIPAS] Tentando de novo em \(delay)s (tentativa \(attempt + 1)/\(maxAttempts))...")
+                try? await Task.sleep(nanoseconds: delay * 1_000_000_000)
+                if self.isCancelled { throw OperationError.cancelled }
+                await self.waitForNetwork(timeout: 45)
             }
         }
-        throw lastError ?? OperationError.noConnection(reason: "Não foi possível baixar o IPA. Verifique a internet e tente de novo.")
+        if let lastError {
+            let nsError = lastError as NSError
+            if nsError.domain == NSURLErrorDomain {
+                throw OperationError.noConnection(reason: "A rede caiu durante o download (erro \(nsError.code)) e não voltou a tempo, mesmo tentando \(maxAttempts) vezes. Confira o Wi-Fi, aproxime do roteador e tente de novo — o download retoma de onde parou.")
+            }
+            throw lastError
+        }
+        throw OperationError.noConnection(reason: "Não foi possível baixar o IPA. Verifique a internet e tente de novo.")
+    }
+
+    // Espera a rede ficar utilizavel (path satisfied) ate o prazo.
+    // Se nao voltar, retorna mesmo assim e a proxima tentativa decide.
+    private func waitForNetwork(timeout: TimeInterval) async {
+        let monitor = NWPathMonitor()
+        monitor.start(queue: DispatchQueue.global(qos: .utility))
+        defer { monitor.cancel() }
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if self.isCancelled { return }
+            if monitor.currentPath.status == .satisfied { return }
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+        }
+        debugLog("[JuniorIPAS] Rede ainda nao voltou apos \(Int(timeout))s; tentando mesmo assim.")
     }
 
     private func downloadOnce(from downloadURL: URL, cacheURL: URL) async throws -> URL {
@@ -358,10 +400,11 @@ final class DownloadAppOperation: BasePipelineOperation<InstallAppOperationConte
             // background de uma tentativa anterior (task zumbi registrada no
             // sistema) fazia o download novo travar sem progresso (ex.: 30%).
             let config = URLSessionConfiguration.background(withIdentifier: "com.junioripas.download." + UUID().uuidString)
-            // Sem waitsForConnectivity: se a rede cair, falha e o retry tenta
-            // de novo, em vez de esperar calado por ate 1h.
-            config.waitsForConnectivity = false
-            config.timeoutIntervalForRequest = 30
+            // waitsForConnectivity: queda curta de rede pausa e retoma
+            // sozinho em vez de morrer com -1005 na hora; o watchdog de
+            // 45s sem bytes continua impedindo espera infinita.
+            config.waitsForConnectivity = true
+            config.timeoutIntervalForRequest = 60
             config.timeoutIntervalForResource = 60 * 60
             config.httpMaximumConnectionsPerHost = 6
             config.allowsCellularAccess = true
@@ -513,7 +556,7 @@ private final class DownloadProgressDelegate: NSObject, URLSessionDownloadDelega
     private var continuation: ((Result<URL, Error>) -> Void)?
     private var hasResumed = false
     private let lock = NSLock()
-    // Watchdog anti-trava: sem bytes novos por 30s = cancela e o retry
+    // Watchdog anti-trava: sem bytes novos por 45s = cancela e o retry
     // do downloadFile tenta de novo (manual e auto). Antes, rede parada
     // no meio deixava "Baixando X%" pra sempre (timeout era 1h).
     private var lastActivityTime = CFAbsoluteTimeGetCurrent()
@@ -536,10 +579,20 @@ private final class DownloadProgressDelegate: NSObject, URLSessionDownloadDelega
             let done = self.hasResumed
             let idle = CFAbsoluteTimeGetCurrent() - self.lastActivityTime
             self.lock.unlock()
-            guard !done, idle > 30 else { return }
+            guard !done, idle > 45 else { return }
             debugLog("[JuniorIPAS] Download sem progresso ha \(Int(idle))s; cancelando para tentar de novo.")
-            self.task?.cancel()
-            self.finish(with: .failure(OperationError.noConnection(reason: "Download travou sem progresso. Tentando de novo...")))
+            // Cancela PRODUZINDO resume: o cancel() puro descartava o
+            // progresso e a proxima tentativa re-baixava do zero.
+            if let task = self.task {
+                task.cancel(byProducingResumeData: { [weak self] data in
+                    if let data, let resumeDataURL = self?.resumeDataURL {
+                        try? data.write(to: resumeDataURL, options: .atomic)
+                    }
+                    self?.finish(with: .failure(OperationError.noConnection(reason: "Download travou sem progresso. Tentando de novo...")))
+                })
+            } else {
+                self.finish(with: .failure(OperationError.noConnection(reason: "Download travou sem progresso. Tentando de novo...")))
+            }
         }
         timer.resume()
         self.watchdog = timer
