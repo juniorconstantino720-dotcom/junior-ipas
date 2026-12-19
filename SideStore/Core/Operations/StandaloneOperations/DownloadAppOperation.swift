@@ -199,6 +199,9 @@ final class DownloadAppOperation: BasePipelineOperation<InstallAppOperationConte
         }
         
         debugLog("[DownloadAppOperation] Moving extracted bundle from \(appBundle.fileURL.path) to destination \(self.destinationURL.path)")
+        CacheManager.shared.protectFromPurge(appBundle.fileURL)
+        CacheManager.shared.protectFromPurge(self.destinationURL)
+        try FileManager.default.createDirectory(at: self.destinationURL.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: nil)
         try FileManager.default.moveItem(at: appBundle.fileURL, to: self.destinationURL, shouldReplace: true)
         debugLog("[DownloadAppOperation] Moving bundle to destination succeeded")
         
@@ -226,8 +229,15 @@ final class DownloadAppOperation: BasePipelineOperation<InstallAppOperationConte
             }
         }
         
-        guard let resourceValues = try? fileURL.resourceValues(forKeys: [.isDirectoryKey]) else {
-            throw OperationError.missingAppBundle(reason: "File does not exist at '\(fileURL.lastPathComponent)'")
+        // Proteger da limpeza agressiva durante toda a instalacao: apagar
+        // temporario/IPA no meio gerava NSCocoaErrorDomain 260.
+        CacheManager.shared.protectFromPurge(fileURL)
+        CacheManager.shared.protectFromPurge(self.temporaryDirectory)
+        CacheManager.shared.protectFromPurge(self.context.temporaryDirectory)
+
+        guard FileManager.default.fileExists(atPath: fileURL.path),
+              let resourceValues = try? fileURL.resourceValues(forKeys: [.isDirectoryKey]) else {
+            throw OperationError.missingAppBundle(reason: "Arquivo do IPA nao encontrado: '\(fileURL.lastPathComponent)'. Selecione o arquivo de novo nos Arquivos e tente outra vez.")
         }
         
         try FileManager.default.createDirectory(at: self.temporaryDirectory, withIntermediateDirectories: true, attributes: nil)
@@ -258,7 +268,11 @@ final class DownloadAppOperation: BasePipelineOperation<InstallAppOperationConte
             }
             
             // Use context's temporaryDirectory to ensure .ipa isn't deleted before we're done installing.
+            try FileManager.default.createDirectory(at: self.context.temporaryDirectory, withIntermediateDirectories: true, attributes: nil)
             let ipaURL = self.context.temporaryDirectory.appendingPathComponent("App.ipa")
+            if FileManager.default.fileExists(atPath: ipaURL.path) {
+                try? FileManager.default.removeItem(at: ipaURL)
+            }
             // Hard link: sem duplicar IPA grande no disco; fallback copia.
             do { try FileManager.default.linkItem(at: fileURL, to: ipaURL) }
             catch { try FileManager.default.copyItem(at: fileURL, to: ipaURL) }
