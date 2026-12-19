@@ -39,7 +39,7 @@ public class DeveloperPortalProxy {
     // Junior IPAS: on an expired Apple session, refresh it silently with the
     // stored credentials and retry the portal call once (session/team are
     // re-fetched inside the closure, so the retry uses the new token).
-    private func performWithSessionRefresh<T>(_ work: () async throws -> T) async throws -> T {
+    fileprivate func performWithSessionRefresh<T>(_ work: () async throws -> T) async throws -> T {
         do {
             return try await work()
         } catch {
