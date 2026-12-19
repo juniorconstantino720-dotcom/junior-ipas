@@ -228,8 +228,8 @@ public final class AuthManager: @unchecked Sendable {
                        anisetteData: ALTAnisetteData, 
                        xcodeVersion: String, 
                        machinePassword: String? = nil,
-                       accountRepairHandler: DeveloperPortal.AccountRepairHandler = DeveloperPortal.defaultAccountRepairHandler,
-                       verificationHandler: DeveloperPortal.VerificationHandler?) async throws -> (ALTAccount, ALTAppleAPISession) 
+                       accountRepairHandler: @escaping DeveloperPortal.AccountRepairHandler = DeveloperPortal.defaultAccountRepairHandler,
+                       verificationHandler: @escaping DeveloperPortal.VerificationHandler?) async throws -> (ALTAccount, ALTAppleAPISession) 
     {
         // 180s cap (2FA code entry included): Apple hanging must surface
         // a timeout error instead of an infinite loading spinner.
