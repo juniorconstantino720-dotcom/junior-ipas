@@ -156,9 +156,11 @@ public final class CacheManager {
         // Temporarios (downloads/extracoes) e resignados: nunca guardar.
         wipeContents(of: fm.temporaryDirectory)
         wipeContents(of: resignedAppsDirectory)
-        // Cache de imagens.
+        // Cache de imagens + downloads/resume do Junior IPAS (resume velho
+        // com redirect assinado expirado causava HTTP 618 repetido).
         if let caches = fm.urls(for: .cachesDirectory, in: .userDomainMask).first {
             try? fm.removeItem(at: caches.appendingPathComponent("io.sidestore.Nuke"))
+            wipeContents(of: caches.appendingPathComponent("JuniorIPASDownloads", isDirectory: true))
         }
         URLCache.shared.removeAllCachedResponses()
         // Payloads de versoes antigas (assinatura fora dos apps atuais).
