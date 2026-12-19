@@ -10,8 +10,35 @@ import Foundation
 
 public final class CacheManager {
     public static let shared = CacheManager()
-    
+
     private init() {}
+
+    // Junior IPAS: arquivos em uso (IPA importado aguardando confirmacao,
+    // extracao/instalacao em andamento) NUNCA podem ser apagados pela
+    // limpeza. Apagar o temporario no meio gerava NSCocoaErrorDomain 260
+    // (arquivo nao encontrado) ao instalar IPA grande, ex. CarParking.
+    // Protecao com validade: depois dela a limpeza volta a apagar.
+    private let protectedLock = NSLock()
+    private var protectedPaths: [String: Date] = [:]
+
+    public func protectFromPurge(_ url: URL, for duration: TimeInterval = 2 * 60 * 60) {
+        protectedLock.lock()
+        defer { protectedLock.unlock() }
+        protectedPaths[url.standardizedFileURL.path] = Date().addingTimeInterval(duration)
+    }
+
+    public func isProtectedFromPurge(_ url: URL) -> Bool {
+        let path = url.standardizedFileURL.path
+        protectedLock.lock()
+        defer { protectedLock.unlock() }
+        let now = Date()
+        protectedPaths = protectedPaths.filter { $0.value > now }
+        return protectedPaths.keys.contains { protected in
+            path == protected
+                || path.hasPrefix(protected + "/")
+                || protected.hasPrefix(path + "/")
+        }
+    }
     
     // MARK: - Directory Locations
     
@@ -147,20 +174,38 @@ public final class CacheManager {
     // resignados e payloads de versoes antigas. Mantem SO o bundle atual de
     // cada app instalado (necessario p/ renovar), certificado/perfis e
     // backup de app instalado. Chamar so sem operacao em andamento.
-    public func purgeDisposableCaches(activeSignatures: Set<String>, activeBundleIDs: Set<String>, isActivelyManaging: (String) -> Bool) {
-        let fm = FileManager.default
-        func wipeContents(of dir: URL) {
-            guard let items = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil, options: []) else { return }
-            for item in items { try? fm.removeItem(at: item) }
+    public func purgeDisposableCaches(activeSignatures: Set<String>, activeBundleIDs: Set<String>, isActivelyManaging: (String) -> Bool, shouldProceed: () -> Bool = { true }) {
+        // Re-checar na hora de apagar: entre agendar a limpeza e ela rodar
+        // o usuario pode ter comecado uma instalacao (corrida = erro 260).
+        guard shouldProceed() else {
+            debugLog("[CacheManager] Limpeza adiada: operacao em andamento.")
+            return
         }
-        // Temporarios (downloads/extracoes) e resignados: nunca guardar.
-        wipeContents(of: fm.temporaryDirectory)
+        let fm = FileManager.default
+        func wipeContents(of dir: URL, skipRecent: Bool = false) {
+            guard let items = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey], options: []) else { return }
+            for item in items {
+                if isProtectedFromPurge(item) { continue }
+                // Temporario recem-criado/escrito pode ser instalacao em
+                // curso ou IPA importado aguardando confirmacao: nao apagar.
+                if skipRecent,
+                   let modified = try? item.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
+                   Date().timeIntervalSince(modified) < 15 * 60 {
+                    continue
+                }
+                try? fm.removeItem(at: item)
+            }
+        }
+        // Temporarios (downloads/extracoes) e resignados: nunca guardar,
+        // mas nunca apagar o que esta em uso agora.
+        guard shouldProceed() else { return }
+        wipeContents(of: fm.temporaryDirectory, skipRecent: true)
         wipeContents(of: resignedAppsDirectory)
         // Cache de imagens + downloads/resume do Junior IPAS (resume velho
         // com redirect assinado expirado causava HTTP 618 repetido).
         if let caches = fm.urls(for: .cachesDirectory, in: .userDomainMask).first {
             try? fm.removeItem(at: caches.appendingPathComponent("io.sidestore.Nuke"))
-            wipeContents(of: caches.appendingPathComponent("JuniorIPASDownloads", isDirectory: true))
+            wipeContents(of: caches.appendingPathComponent("JuniorIPASDownloads", isDirectory: true), skipRecent: true)
         }
         URLCache.shared.removeAllCachedResponses()
         // Payloads de versoes antigas (assinatura fora dos apps atuais).
