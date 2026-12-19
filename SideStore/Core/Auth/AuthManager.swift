@@ -231,15 +231,19 @@ public final class AuthManager: @unchecked Sendable {
                        accountRepairHandler: DeveloperPortal.AccountRepairHandler = DeveloperPortal.defaultAccountRepairHandler,
                        verificationHandler: DeveloperPortal.VerificationHandler?) async throws -> (ALTAccount, ALTAppleAPISession) 
     {
-        return try await self.portalProxy.signIn(
+        // 180s cap (2FA code entry included): Apple hanging must surface
+        // a timeout error instead of an infinite loading spinner.
+        return try await JuniorTimeout.run(seconds: 180) {
+            try await self.portalProxy.signIn(
             appleID: appleID, 
             password: password, 
             anisetteData: anisetteData, 
             xcodeVersion: xcodeVersion, 
             machinePassword: machinePassword,
             accountRepairHandler: accountRepairHandler, 
-            verificationHandler: verificationHandler
-        )
+                verificationHandler: verificationHandler
+            )
+        }
     }
 }
 
