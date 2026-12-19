@@ -244,7 +244,18 @@ final class DownloadAppOperation: BasePipelineOperation<InstallAppOperationConte
             try FileManager.default.copyItem(at: fileURL, to: appBundleURL)
         } else {
             // File, so assuming this is a .ipa file.
-            appBundleURL = try FileManager.default.unzipAppBundle(at: fileURL, toDirectory: self.temporaryDirectory)
+            // Junior IPAS: extracao em streaming ZIP64. O unzip antigo
+            // carregava cada arquivo inteiro na memoria e o iOS matava
+            // o app (crash sem erro) em IPA grande, ex. 3,58 GB.
+            if let ipaSize = try? fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+               ipaSize > 700_000_000,
+               let free = try? URL(fileURLWithPath: NSHomeDirectory()).resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage,
+               free < Int64(ipaSize) * 2 + 500_000_000 {
+                throw OperationError.invalidParameters("Espaço livre insuficiente para instalar este IPA grande (precisa de ~\(ByteCountFormatter.string(fromByteCount: Int64(ipaSize) * 2 + 500_000_000, countStyle: .file)) livres). Libere espaço e tente de novo.")
+            }
+            appBundleURL = try JuniorStreamingUnzip.unzipAppBundle(at: fileURL, to: self.temporaryDirectory) { fraction in
+                self.setProgress(75 + Int64(fraction * 24))
+            }
             
             // Use context's temporaryDirectory to ensure .ipa isn't deleted before we're done installing.
             let ipaURL = self.context.temporaryDirectory.appendingPathComponent("App.ipa")
