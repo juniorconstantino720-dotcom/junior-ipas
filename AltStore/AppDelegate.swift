@@ -437,6 +437,7 @@ private extension AppDelegate
             }
 
             let ipaURL = temporaryDirectory.appendingPathComponent(url.lastPathComponent)
+            CacheManager.shared.protectFromPurge(temporaryDirectory)
 
             do {
                 try FileManager.default.copyItem(at: url, to: ipaURL)
