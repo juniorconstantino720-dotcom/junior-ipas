@@ -63,6 +63,9 @@ public final class FileImportHandler {
         }
 
         let ipa = temporaryDirectory.appendingPathComponent(fileURL.lastPathComponent)
+        // Nao deixar a limpeza apagar o IPA importado antes de instalar
+        // (NSCocoaErrorDomain 260 arquivo nao encontrado).
+        CacheManager.shared.protectFromPurge(temporaryDirectory)
         do {
             try FileManager.default.copyItem(at: fileURL, to: ipa)
         } catch {
