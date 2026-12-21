@@ -379,7 +379,7 @@ public extension Source
     {
         let source = Source(context: context)
         source.name = name
-        source.sourceURL = sourceURL
+        source.groupID = groupID
         source.sourceURL = sourceURL
         source.identifier = try! Source.sourceID(from: sourceURL)
 

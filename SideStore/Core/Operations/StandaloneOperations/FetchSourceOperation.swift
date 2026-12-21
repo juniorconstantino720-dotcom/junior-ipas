@@ -68,11 +68,21 @@ final class FetchSourceOperation: BaseStandaloneOperation<StandaloneOperationCon
         
         // Linha pareada: cache-bust para CDN (GitHub Pages, max-age=600)
         // nunca entregar source antiga; build nova aparece direto.
-        var components = URLComponents(url: self.sourceURL, resolvingAgainstBaseURL: false)
-        var items = components?.queryItems ?? []
-        items.append(URLQueryItem(name: "junioripas", value: String(Int(Date().timeIntervalSince1970))))
-        components?.queryItems = items
-        var request = URLRequest(url: components?.url ?? self.sourceURL)
+        // So nas sources do GitHub: query em source de terceiro quebra
+        // (apps.altstore.io?junioripas=... responde 404 HTML, e o decoder
+        // acusava "Data corrupted / not valid JSON" na 0739).
+        let host = self.sourceURL.host?.lowercased() ?? ""
+        let needsCacheBust = host.hasSuffix(".github.io") || host == "raw.githubusercontent.com"
+        var requestURL = self.sourceURL
+        if needsCacheBust
+        {
+            var components = URLComponents(url: self.sourceURL, resolvingAgainstBaseURL: false)
+            var items = components?.queryItems ?? []
+            items.append(URLQueryItem(name: "junioripas", value: String(Int(Date().timeIntervalSince1970))))
+            components?.queryItems = items
+            requestURL = components?.url ?? self.sourceURL
+        }
+        var request = URLRequest(url: requestURL)
         request.cachePolicy = .reloadIgnoringLocalCacheData     // don't use local caching
         request.timeoutInterval = AppConstants.Sources.fetchTimeout
         // Evita CDN (GitHub Pages) entregar source antiga em cache,
@@ -118,7 +128,13 @@ final class FetchSourceOperation: BaseStandaloneOperation<StandaloneOperationCon
                 if let error = error {
                     continuation.resume(throwing: error)
                 } else if let data = data, let response = response {
-                    continuation.resume(returning: (data, response))
+                    // HTTP de erro costuma vir HTML; sem isto o decoder
+                    // acusava JSON invalido em vez do status real.
+                    if let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode >= 400 {
+                        continuation.resume(throwing: OperationError.invalidResponse(reason: "HTTP \(httpResponse.statusCode) ao buscar a source \(response.url?.host ?? "")."))
+                    } else {
+                        continuation.resume(returning: (data, response))
+                    }
                 } else {
                     continuation.resume(throwing: OperationError.invalidResponse(reason: "\(URLError(.badServerResponse).localizedDescription): Server returned no data or response."))
                 }
