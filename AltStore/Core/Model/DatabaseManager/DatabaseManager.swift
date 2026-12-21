@@ -240,6 +240,19 @@ public class DatabaseManager: @unchecked Sendable
                 juniorSource = Source.make(name: "Junior IPAS", groupID: "com.junioripas.source", sourceURL: AppConstants.Sources.juniorIPASSourceURL, context: context)
             }
             try! juniorSource.setSourceURL(AppConstants.Sources.juniorIPASSourceURL)
+
+            // Junior IPAS: semeia Marginal Zero + sources recomendadas de
+            // terceiros para puxar atualizacao sozinho (fetchSources busca
+            // todas as sources do banco ao abrir My Apps/pull). Sem duplicar:
+            // so cria se ainda nao existe pelo identificador da URL.
+            for seeded in AppConstants.Sources.autoSeededSources
+            {
+                let seededID = try! Source.sourceID(from: seeded.url)
+                if Source.first(satisfying: NSPredicate(format: "%K == %@", #keyPath(Source.identifier), seededID), in: context) == nil
+                {
+                    _ = Source.make(name: seeded.name, groupID: seeded.groupID, sourceURL: seeded.url, context: context)
+                }
+            }
             
             let storeApp: StoreApp
             
