@@ -40,6 +40,20 @@ public enum AppConstants {
         public static let defaultSourcesURL           = URL(string: "https://juniorconstantino720-dotcom.github.io/nexus-strike/recommended.json")!
         public static let sideStoreCommunitySourceURL = URL(string: "https://juniorconstantino720-dotcom.github.io/nexus-strike/source.json")!
         public static let juniorIPASSourceURL         = URL(string: "https://raw.githubusercontent.com/juniorconstantino720-dotcom/junior-ipas/staging/docs/source.json")!
+        public static let marginalZeroSourceURL       = URL(string: "https://juniorconstantino720-dotcom.github.io/marginal-zero/source.json")!
+        // Junior IPAS: sources semeadas e buscadas sozinhas ao abrir My Apps
+        // (pedido do Gilson: puxar todas, dele e de outras pessoas, sem
+        // adicionar manualmente). Terceiros ficam nas sources deles, nunca
+        // dentro da source dos jogos dele. Flycast fora: URL 404 em 2026-12-20.
+        public static let autoSeededSources: [(name: String, groupID: String, url: URL)] = [
+            ("Marginal Zero", "com.junior9yz.marginalzero.source", marginalZeroSourceURL),
+            ("AltStore", "rec-apps.altstore.io", URL(string: "https://apps.altstore.io")!),
+            ("UTM", "rec-alt.getutm.app", URL(string: "https://alt.getutm.app")!),
+            ("Provenance", "rec-provenance-emu.com", URL(string: "https://provenance-emu.com/apps.json")!),
+            ("iSH", "rec-ish.app", URL(string: "https://ish.app/altstore.json")!),
+            ("DolphiniOS", "rec-altstore.oatmealdome.me", URL(string: "https://altstore.oatmealdome.me")!),
+            ("PokeMMO", "rec-pokemmo.com", URL(string: "https://pokemmo.com/altstore")!),
+        ]
         public static let sideStoreFallbackIconURL    = URL(string: "https://sidestore.io/apps-v2.json/apps/sidestore/icon.png")!
         public static let sideStoreWebsite            = URL(string: "https://sidestore.io")!
     }
